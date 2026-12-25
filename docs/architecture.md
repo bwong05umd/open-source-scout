@@ -2,15 +2,16 @@
 
 ```mermaid
 flowchart LR
-  C[config.toml] --> R[Repository discovery]
-  R --> I[Issue discovery]
-  I --> O[DiscoveryResult JSON]
-  O -.-> E[Enrichment] -.-> F[Eligibility] -.-> S[Scoring] -.-> D[Report + Discord]
-  G[GitHubClient] --- R
-  G --- I
+  R[Repository discovery] --> I[Issue discovery] --> E1[Repository facts]
+  E1 --> P[First pass: filter + score] --> E2[Issue facts for the top 200]
+  E2 --> F[Final filter + score] --> S[Select up to 5]
+  DB[(SQLite)] --- E1
+  DB --- E2
+  DB --- S
+  S -.-> D[Report + Discord]
 ```
 
-Solid lines exist today. Dotted stages are planned.
+Only the dotted stage is still planned.
 
 | Module | Responsibility |
 |---|---|
@@ -18,6 +19,11 @@ Solid lines exist today. Dotted stages are planned.
 | `github/client.py` | Retries, rate limits, concurrency and the API budget |
 | `discovery/repositories.py` | Watchlist and topic searches, deduplication, selection |
 | `discovery/issues.py` | Recent, open, unassigned issues for one repository |
+| `enrichment.py` | Pull request activity, comments, claims, competing pull requests |
+| `eligibility.py` | Hard filters with reasons |
+| `ranking.py` | Pure scoring functions and recommendation selection |
+| `storage.py` | SQLite state and migrations |
+| `labeling.py`, `evaluation.py` | Blind labeling and ranking metrics |
 | `pipeline.py` | Runs stages, isolates failures, collects metrics |
 | `models.py` | Contracts between stages |
 | `observability.py` | JSON logs, secret redaction, counters |
@@ -34,9 +40,25 @@ Each repository contributes its most recently updated issues up to `max_per_repo
 returns at most 1,000 results per search, so if a larger cap is configured the date range is
 split in half until each part fits.
 
+## Two passes
+
+Comments and pull requests are fetched only for the 200 most promising issues. The first pass uses
+the same filter and scoring functions with those facts unknown. An issue that was never enriched
+cannot be recommended.
+
+## Saved state
+
+SQLite holds run history, daily star counts, cached facts, the latest scores and issue statuses.
+Each write is one transaction, so an interrupted run keeps finished work and the next run reuses
+it. Facts expire after 24 hours, and an issue's facts also expire when the issue is updated.
+
+A recommended issue comes back only if its title changes or a maintainer comments for the first
+time. A dismissed, active, completed or merged issue never comes back.
+
 ## Known limitations
 
-- Topic search also returns study guides and "awesome" lists. Phase 2 filters should remove them.
-- Stars are used only as a search threshold and sort order. They are easy to inflate.
-- `-linked:pr` also hides issues whose only linked PR was abandoned.
-- No state is saved between runs yet, so every run starts from scratch.
+- Stars are used as a search threshold and a small part of credibility. They are easy to inflate.
+- `-linked:pr` also hides issues whose only linked pull request was abandoned.
+- Issues beyond `max_per_repository` are not seen.
+- Claims are detected by phrasing, in English only.
+- Employees with private membership look like outside contributors.

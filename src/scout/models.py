@@ -89,6 +89,95 @@ class Issue(_Model):
         )
 
 
+class RepositoryFacts(_Model):
+    """Enrichment for one repository. Pull request figures cover its last 50 merges, minus bots."""
+
+    name: str
+    fetched_at: datetime
+    size_gb: float
+    contributing_url: str | None
+    last_release_at: datetime | None
+    merged_sample: int
+    merged_last_30_days: int
+    last_merged_at: datetime | None
+    distinct_authors: int
+    # Authors GitHub does not show as team members. Employees with private membership count too.
+    outside_authors: int
+    outside_median_merge_hours: float | None
+
+
+class IssueFacts(_Model):
+    """Enrichment for one issue."""
+
+    key: str
+    fetched_at: datetime
+    issue_updated_at: datetime
+    is_open: bool
+    assigned: bool
+    reactions: int
+    comments: int
+    maintainer_commented: bool
+    last_claim_at: datetime | None
+    open_closing_prs: tuple[int, ...]
+    open_mentioning_prs: tuple[int, ...]
+
+
+class Candidate(_Model):
+    repository: Repository
+    issue: Issue
+    repository_facts: RepositoryFacts | None = None
+    issue_facts: IssueFacts | None = None
+
+
+class EvidenceKind(StrEnum):
+    FACT = "fact"
+    HEURISTIC = "heuristic"
+    UNKNOWN = "unknown"
+
+
+class Evidence(_Model):
+    kind: EvidenceKind
+    text: str
+
+
+class Rejection(_Model):
+    rule: str
+    reason: str
+
+
+class DimensionScore(_Model):
+    name: str
+    weight: float
+    value: float  # 0 to 1
+    confidence: float  # 0 to 1
+    evidence: tuple[Evidence, ...]
+
+    @property
+    def points(self) -> float:
+        return self.weight * self.value
+
+
+class Score(_Model):
+    raw: float
+    confidence: float
+    adjusted: float
+    dimensions: tuple[DimensionScore, ...]
+
+
+class Assessment(_Model):
+    candidate: Candidate
+    rejections: tuple[Rejection, ...]
+    score: Score
+
+    @property
+    def key(self) -> str:
+        return self.candidate.issue.key
+
+    @property
+    def eligible(self) -> bool:
+        return not self.rejections
+
+
 class StageFailure(_Model):
     """A unit of work that failed without stopping the run."""
 

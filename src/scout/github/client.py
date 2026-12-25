@@ -97,8 +97,13 @@ class GitHubClient:
                 raise GitHubError("pagination link points to an unexpected host")
             response = await self._send("GET", next_url, resource)
 
-    async def graphql(self, query: str, variables: Mapping[str, Any]) -> dict[str, Any]:
-        """Run a read-only query. Select ``rateLimit { cost }`` so its cost is counted."""
+    async def graphql(
+        self, query: str, variables: Mapping[str, Any], *, allow_partial: bool = False
+    ) -> dict[str, Any]:
+        """Run a read-only query. Select ``rateLimit { cost }`` so its cost is counted.
+
+        With ``allow_partial``, data returned next to errors is kept, and failed fields are null.
+        """
         if not query.lstrip().startswith("query"):
             raise ValueError("only GraphQL query operations are allowed")
         body = {"query": query, "variables": dict(variables)}
@@ -110,11 +115,11 @@ class GitHubClient:
                 self._pause_for_graphql_limit()
                 continue
             data = payload.get("data")
-            if errors or data is None:
+            if data is None or (errors and not allow_partial):
                 messages = "; ".join(str(error.get("message")) for error in errors)
                 raise GitHubError(f"GraphQL query failed: {messages or 'no data returned'}")
             # One unit was charged when the request was sent.
-            self._metrics.api_units += max(data.get("rateLimit", {}).get("cost", 1) - 1, 0)
+            self._metrics.api_units += max((data.get("rateLimit") or {}).get("cost", 1) - 1, 0)
             return dict(data)
         raise RateLimitedError("GraphQL rate limit did not clear")
 

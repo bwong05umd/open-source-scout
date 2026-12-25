@@ -26,7 +26,36 @@ GitHub, Ruff, and mypy in strict mode.
 **Skills demonstrated:** async Python, bounded concurrency, retry and rate-limit design, API
 integration, input validation, failure isolation, deterministic testing.
 
-## Phase 2: Ranking and persistence (not started)
+## Phase 2: Ranking and persistence (code built 2026-12-24, calibration pending)
 
-Enrichment, eligibility filters, deterministic scoring, SQLite state and deduplication, repository
-snapshots, and about 100 issues labeled by the user before seeing any scores.
+**Built:** enrichment, eligibility filters, explainable scoring with confidence, SQLite state and
+migrations, repeat prevention, issue statuses, star snapshots, blind labeling, evaluation metrics.
+
+**Tested:** 103 unit tests on Python 3.12 and 3.13 (93% line coverage), one live test, Ruff, and
+mypy in strict mode. Covers interrupted runs, partial batches, cache expiry and input order.
+
+**Measured** (local runs of `config/example.toml`, now 150 issues per repository):
+
+| Run | Issues | Enriched | Rejected | API units | Duration |
+|---|---:|---:|---:|---:|---:|
+| Empty cache | 2,456 | 200 | 907 | 158 | 20-42s |
+| Warm cache | 2,456 | 200 | 889 | 99 | 16s |
+
+The warm run predates a GPU filter fix, which is why its rejected count differs.
+
+**Changed from the plan**
+- No per-repository "last seen" marker. Rescanning costs about 100 units, so a higher issue cap
+  was simpler and also catches older issues.
+- First-time contributors are not counted. GitHub's label changes once a pull request is merged.
+
+**Remaining before Phase 2 is done**
+1. The user labels the 96 sampled issues (`scout label`).
+2. Run `scout evaluate`, report the baseline whatever it shows, and calibrate the threshold.
+
+**Known gaps**
+- Scores are untested against real preferences. Several dimensions sit near their maximum for the
+  top issues, so they may separate the best ones poorly.
+- The live `rank` output has not been reviewed with the user, to keep labeling blind.
+
+**Skills demonstrated:** ranking design, uncertainty handling, transactional storage and
+migrations, caching, crash recovery, offline evaluation with confidence intervals.

@@ -14,6 +14,9 @@ _STANDARD_FIELDS = frozenset(vars(logging.makeLogRecord({}))) | {"message", "asc
 class RunMetrics:
     repositories_discovered: int = 0
     issues_discovered: int = 0
+    issues_enriched: int = 0
+    issues_rejected: int = 0
+    cache_hits: int = 0
     malformed_records: int = 0
     api_requests: int = 0
     api_units: int = 0  # REST requests plus GraphQL points

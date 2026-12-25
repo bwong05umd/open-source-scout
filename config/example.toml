@@ -37,7 +37,7 @@ max_repositories = 40
 
 [issues]
 updated_within_days = 90
-max_per_repository = 50
+max_per_repository = 150
 exclude_labels = ["documentation", "duplicate", "invalid", "wontfix", "question"]
 exclude_linked_prs = true
 
@@ -49,3 +49,72 @@ max_attempts = 4
 max_wait_seconds = 120
 # Hard cap on REST requests plus GraphQL points in one run.
 api_budget = 800
+
+[profile]
+has_gpu = false
+# Full clone size. Larger repositories are rejected.
+max_repository_gb = 5
+
+[profile.languages]
+Python = 1.0
+Java = 1.0
+Go = 0.8
+Rust = 0.7
+TypeScript = 0.6
+"C++" = 0.5
+C = 0.4
+
+[[profile.interests]]
+name = "AI infrastructure"
+weight = 1.0
+terms = ["llm", "inference", "ai-agents", "agents", "mcp", "rag", "vector-database", "model serving"]
+
+[[profile.interests]]
+name = "Distributed systems"
+weight = 1.0
+terms = ["distributed", "distributed-systems", "workflow-engine", "consensus", "scheduler", "microservices"]
+
+[[profile.interests]]
+name = "Databases and data engineering"
+weight = 0.9
+terms = ["database", "sql", "olap", "data-engineering", "data-pipeline", "etl", "elt", "streaming", "search-engine"]
+
+[[profile.interests]]
+name = "Cloud and backend infrastructure"
+weight = 0.9
+terms = ["cloud-native", "kubernetes", "infrastructure-as-code", "backend", "serverless", "aws", "api"]
+
+[[profile.interests]]
+name = "Developer tools and observability"
+weight = 0.8
+terms = ["developer-tools", "observability", "monitoring", "opentelemetry", "package-manager", "cli", "security"]
+
+[enrichment]
+# Only the most promising issues get comments and pull requests fetched.
+max_issues = 200
+cache_hours = 24
+
+[eligibility]
+min_body_chars = 100
+max_issue_age_days = 730
+# No human pull request merged for this long means the project is inactive.
+inactive_after_days = 45
+# A comment such as "I'm working on this" stops blocking after this long.
+claim_expires_days = 30
+reject_labels = ["stale", "blocked", "on hold", "pending-decision", "awaiting-details", "needs-community-input", "external-issue", "autoteam"]
+
+[ranking]
+# Not calibrated yet: 75 and 40 are starting guesses. See docs/scoring.md.
+threshold = 75
+prior = 40
+max_recommendations = 5
+max_per_repository = 2
+
+[ranking.weights]
+relevance = 25
+depth = 20
+credibility = 15
+impact = 15
+feasibility = 10
+storytelling = 10
+hardware = 5
