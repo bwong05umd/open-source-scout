@@ -17,6 +17,7 @@ class DiscoverySource(StrEnum):
     WATCHLIST = "watchlist"
     ESTABLISHED = "established"
     EMERGING = "emerging"
+    BEGINNER = "beginner"
 
 
 class Repository(_Model):
@@ -89,6 +90,12 @@ class Issue(_Model):
         )
 
 
+class AiPolicy(StrEnum):
+    BANNED = "banned"
+    ALLOWED = "allowed"  # possibly with conditions, such as disclosure
+    NOT_FOUND = "not_found"
+
+
 class RepositoryFacts(_Model):
     """Enrichment for one repository. Pull request figures cover its last 50 merges, minus bots."""
 
@@ -104,6 +111,9 @@ class RepositoryFacts(_Model):
     # Authors GitHub does not show as team members. Employees with private membership count too.
     outside_authors: int
     outside_median_merge_hours: float | None
+    # None in facts saved before this was collected.
+    ai_policy: AiPolicy | None = None
+    ai_policy_quote: str | None = None
 
 
 class IssueFacts(_Model):
@@ -120,6 +130,9 @@ class IssueFacts(_Model):
     last_claim_at: datetime | None
     open_closing_prs: tuple[int, ...]
     open_mentioning_prs: tuple[int, ...]
+    # None in facts saved before these were collected.
+    last_hold_at: datetime | None = None
+    comments_read: int | None = None
 
 
 class Candidate(_Model):
@@ -209,6 +222,8 @@ class ReportItem(_Model):
     difficulty_guess: str
     effort_guess: str
     maintainer_activity: str
+    availability: str = ""  # these two are empty in reports queued before they were added
+    ai_rules: str = ""
     related_pull_requests: tuple[int, ...]
     contributing_url: str | None
     mentioned_files: tuple[str, ...]

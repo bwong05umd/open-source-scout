@@ -123,3 +123,25 @@ async def test_one_failing_repository_does_not_stop_the_run(make_client, metrics
     assert [i.key for i in result.issues] == ["a/good#1"]
     assert [(f.stage, f.target) for f in result.failures] == [("issue_discovery", "a/bad")]
     assert result.metrics["issues_discovered"] == 1
+
+
+def test_beginner_projects_get_reserved_places_and_no_more():
+    settings = RepositorySettings(
+        beginner_languages=("python",), beginner_repositories=1, max_repositories=3
+    )
+    query, source = build_queries(settings, NOW)[-1]
+    assert "good-first-issues:>=5 language:python" in query
+    easy = [repo("easy/1", source), repo("easy/2", source)]
+    chosen = select([repo("w/1")], [[repo("t/1"), repo("t/2")], easy], settings)
+    assert [r.name for r in chosen] == ["w/1", "easy/1", "t/1"]
+
+
+async def test_beginner_issues_survive_the_cap(make_client, metrics):
+    def handler(request):
+        search = json.loads(request.content)["variables"]["search"]
+        number = 1 if 'label:"good first issue","easy"' in search else 2
+        return httpx.Response(200, json=issue_page([issue_node(number)]))
+
+    settings = IssueSettings(max_per_repository=1, beginner_labels=("good first issue", "easy"))
+    found = await discover_issues(make_client(handler), "a/b", settings, metrics, NOW)
+    assert [issue.number for issue in found] == [1, 2]

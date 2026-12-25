@@ -1,4 +1,4 @@
-"""Repository discovery: the watchlist plus established and emerging topic searches."""
+"""Repository discovery: the watchlist plus beginner, established and emerging searches."""
 
 import asyncio
 import logging
@@ -72,23 +72,36 @@ def build_queries(settings: RepositorySettings, now: datetime) -> list[tuple[str
         )
         queries.append((established, DiscoverySource.ESTABLISHED))
         queries.append((emerging, DiscoverySource.EMERGING))
+    for language in settings.beginner_languages:
+        beginner = (
+            f"good-first-issues:>={settings.beginner_min_issues} language:{language} "
+            f"stars:>={settings.min_stars} {common}"
+        )
+        queries.append((beginner, DiscoverySource.BEGINNER))
     return queries
 
 
 def select(
     watchlist: list[Repository], searches: list[list[Repository]], settings: RepositorySettings
 ) -> list[Repository]:
-    """Deduplicate and cap. The watchlist goes first, then one result per search in turn.
+    """Deduplicate and cap: the watchlist, then beginner projects, then topic results.
 
-    Taking turns stops one popular topic from filling every slot.
+    Searches take turns, which stops one popular topic from filling every slot.
     """
     excluded = {name.lower() for name in settings.exclude}
     seen: set[str] = set()
     selected: list[Repository] = []
-    in_turn = chain.from_iterable(zip_longest(*searches))
-    for repo in chain(watchlist, in_turn):
-        if repo is None or repo.name.lower() in seen | excluded:
+    in_turn = [repo for turn in zip_longest(*searches) for repo in turn if repo]
+    beginner = [repo for repo in in_turn if repo.source is DiscoverySource.BEGINNER]
+    topical = [repo for repo in in_turn if repo.source is not DiscoverySource.BEGINNER]
+    beginner_places = settings.beginner_repositories
+    for repo in chain(watchlist, beginner, topical):
+        if repo.name.lower() in seen | excluded:
             continue
+        if repo.source is DiscoverySource.BEGINNER:
+            if beginner_places == 0:
+                continue
+            beginner_places -= 1
         seen.add(repo.name.lower())
         if repo.archived:
             logger.info("repository_archived", extra={"repository": repo.name})

@@ -7,6 +7,10 @@ from functools import lru_cache
 # Logs, stack traces and environment dumps mention everything, so they are not evidence.
 _NOISE = re.compile(r"```.*?(?:```|\Z)|<!--.*?(?:-->|\Z)|<details>.*?(?:</details>|\Z)", re.DOTALL)
 
+FILE_PATH = re.compile(
+    r"(?<![\w/.:-])(?:[\w.-]+/)+[\w-]+\.(?:py|java|go|rs|ts|tsx|js|cc|cpp|c|h|hpp)\b"
+)
+
 
 def prose(body: str) -> str:
     """Issue text without code blocks, template comments and collapsed sections."""

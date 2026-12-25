@@ -44,6 +44,7 @@ def test_good_candidate_passes():
         ("closed", {"issue_facts": issue_facts(is_open=False)}),
         ("assigned", {"issue_facts": issue_facts(assigned=True)}),
         ("competing_pr", {"issue_facts": issue_facts(open_closing_prs=(7,))}),
+        ("on_hold", {"issue_facts": issue_facts(last_hold_at=NOW - timedelta(days=90))}),
         ("claimed", {"issue_facts": issue_facts(last_claim_at=NOW - timedelta(days=30))}),
     ],
 )
@@ -67,3 +68,10 @@ def test_unknown_information_never_rejects():
 def test_old_claim_expires():
     old = issue_facts(last_claim_at=NOW - timedelta(days=31))
     assert rules(candidate(issue_facts=old)) == set()
+
+
+def test_mentioning_pull_request_rejects_only_when_asked():
+    item = candidate(issue_facts=issue_facts(open_mentioning_prs=(7,)))
+    assert rules(item) == set()
+    strict = SETTINGS.model_copy(update={"reject_mentioning_prs": True})
+    assert [r.rule for r in check(item, strict, ProfileSettings(), NOW)] == ["possible_pr"]

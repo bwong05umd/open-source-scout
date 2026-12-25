@@ -12,7 +12,7 @@ from scout.enrichment import enrich_issues, enrich_repositories
 from scout.github import GitHubClient, GitHubError
 from scout.models import Assessment, Candidate, DiscoveryResult, Issue, StageFailure
 from scout.observability import RunMetrics
-from scout.ranking import assess, rank
+from scout.ranking import assess, is_beginner, rank
 from scout.storage import Store
 
 logger = logging.getLogger(__name__)
@@ -75,6 +75,8 @@ async def run_ranking(
     ]
     first_pass = rank(assess(candidate, config, now) for candidate in candidates)
     promising = [item.candidate.issue for item in first_pass if item.eligible]
+    # Beginner issues first. The sort is stable, so score still decides within each group.
+    promising.sort(key=lambda issue: not is_beginner(issue.labels))
     issue_facts, failed = await enrich_issues(
         client, store, promising[: config.enrichment.max_issues], config.enrichment, metrics, now
     )

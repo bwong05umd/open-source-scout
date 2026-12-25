@@ -22,7 +22,7 @@ def label_dataset(
     """Label until done or quit. Saves after every answer. Returns how many remain."""
     labels = load_labels(path)
     todo = [c for c in dataset.candidates if c.issue.key not in labels]
-    show("Would you be glad to spend a week or two on this and talk about it in an interview?")
+    show("With AI help, would you be glad to build this, and able to explain it in an interview?")
     position = 0
     while position < len(todo):
         candidate = todo[position]

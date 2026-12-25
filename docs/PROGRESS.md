@@ -91,7 +91,39 @@ succeeded with the built-in token:
 **Known gaps**
 - The suggested approach, difficulty, resume bullet and interview questions are templates or rough
   guesses, and the report says so.
-- The threshold of 75 is still a guess until the labels exist.
+- The threshold is still a guess until the labels exist.
 
 **Skills demonstrated:** idempotent job design, at-least-once delivery, optimistic concurrency
 control, backup and recovery, CI/CD workflow security, untrusted-input handling.
+
+## Scoring change: approachable, AI-friendly work (built 2026-12-25)
+
+**Why:** 4 of the 5 issues in the first report were rated hard. The user wants work they can build
+with AI help and understand.
+
+**Built:** an approachability dimension, new weights, a filter for projects that refuse AI-written
+code, a search for projects with open beginner issues, a separate beginner-label search, and wider
+detection of comments that claim an issue or say it is on hold.
+
+**Measured** (local runs, live data, empty cache):
+
+| | Before | After |
+|---|---:|---:|
+| Repositories | 40 | 60 |
+| Issues | 2,456 | 4,572 |
+| Issues with a beginner label | 5 | 76 |
+| Of those, passing every filter | 4 | 5 |
+| API units | 156 | 293 |
+| Duration | 21s | 34-41s |
+
+**Tested:** 178 unit tests on Python 3.12 and 3.13, one live test, Ruff, and mypy in strict mode.
+
+**Known gaps**
+- Beginner issues are scarce: most are old, claimed or in projects that refuse AI-written code. The
+  "before" count of 4 used weaker claim checks, so the two counts are not directly comparable.
+- Skipping every issue that an open pull request mentions removed 35 otherwise eligible issues. Some
+  of those mentions are probably harmless.
+- Claims are found by wording, so some will be missed.
+- AI rules are found by pattern matching. An early version misread one project's ban as permission.
+- A maintainer's beginner label is trusted, although some labeled issues look hard.
+- Whether the new ranking fits the user better is unmeasured until labels exist.

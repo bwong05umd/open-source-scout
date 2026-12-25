@@ -17,6 +17,7 @@ from pydantic import (
 # These strings are interpolated into GitHub search queries, so their shape is restricted.
 RepoName = Annotated[str, StringConstraints(pattern=r"^[A-Za-z0-9-]+/[A-Za-z0-9._-]+$")]
 Topic = Annotated[str, StringConstraints(pattern=r"^[a-z0-9][a-z0-9-]*$", max_length=50)]
+Language = Annotated[str, StringConstraints(pattern=r"^[A-Za-z0-9+#-]+$", max_length=50)]
 Label = Annotated[str, StringConstraints(pattern=r'^[^"\\\r\n]+$', max_length=50)]
 
 
@@ -34,12 +35,19 @@ class RepositorySettings(_Section):
     emerging_created_within_days: int = Field(default=365, ge=1)
     results_per_topic: int = Field(default=15, ge=1, le=1000)
     max_repositories: int = Field(default=40, ge=1)
+    # Projects in these languages with open beginner issues get up to beginner_repositories places.
+    beginner_languages: tuple[Language, ...] = ()
+    beginner_min_issues: int = Field(default=5, ge=1)
+    beginner_repositories: int = Field(default=20, ge=0)
 
 
 class IssueSettings(_Section):
     updated_within_days: int = Field(default=90, ge=1)
     max_per_repository: int = Field(default=50, ge=1)
     exclude_labels: tuple[Label, ...] = ()
+    # Searched for separately, so a busy project's newest issues cannot crowd them out.
+    beginner_labels: tuple[Label, ...] = ()
+    beginner_updated_within_days: int = Field(default=365, ge=1)
     exclude_linked_prs: bool = True
 
 
@@ -66,6 +74,8 @@ class ProfileSettings(_Section):
     languages: dict[str, Fraction] = {}
     interests: tuple[Interest, ...] = ()
     has_gpu: bool = False
+    # Skip projects that refuse AI-written contributions.
+    uses_ai: bool = False
     max_repository_gb: float = Field(default=5, gt=0)
 
 
@@ -79,16 +89,20 @@ class EligibilitySettings(_Section):
     max_issue_age_days: int = Field(default=730, ge=1)
     inactive_after_days: int = Field(default=45, ge=1)
     claim_expires_days: int = Field(default=30, ge=0)
+    # A mention is often an unlinked fix, but can also be a passing reference.
+    reject_mentioning_prs: bool = False
+    hold_expires_days: int = Field(default=180, ge=0)
     reject_labels: tuple[str, ...] = ()
 
 
 class Weights(_Section):
-    relevance: float = Field(default=25, ge=0)
-    depth: float = Field(default=20, ge=0)
-    credibility: float = Field(default=15, ge=0)
-    impact: float = Field(default=15, ge=0)
-    feasibility: float = Field(default=10, ge=0)
-    storytelling: float = Field(default=10, ge=0)
+    approachability: float = Field(default=25, ge=0)
+    relevance: float = Field(default=20, ge=0)
+    feasibility: float = Field(default=20, ge=0)
+    depth: float = Field(default=10, ge=0)
+    credibility: float = Field(default=10, ge=0)
+    impact: float = Field(default=5, ge=0)
+    storytelling: float = Field(default=5, ge=0)
     hardware: float = Field(default=5, ge=0)
 
     @model_validator(mode="after")
@@ -101,7 +115,7 @@ class Weights(_Section):
 
 class RankingSettings(_Section):
     weights: Weights = Weights()
-    threshold: float = Field(default=75, ge=0, le=100)
+    threshold: float = Field(default=65, ge=0, le=100)
     # Score assumed for an opportunity about which nothing is known.
     prior: float = Field(default=40, ge=0, le=100)
     max_recommendations: int = Field(default=5, ge=1)

@@ -26,6 +26,15 @@ def dimension(item, name):
     return next(d for d in run(item).score.dimensions if d.name == name)
 
 
+def approachable(**overrides):
+    fields = {
+        "title": "API returns 500 on an empty list",
+        "body": "Steps to reproduce: send []. Root cause: src/api/list.py reads the first item.",
+        "labels": {"nodes": [{"name": "good first issue"}]},
+    }
+    return issue(1, **(fields | overrides))
+
+
 def test_score_is_the_weighted_sum_pulled_toward_the_prior():
     score = run(candidate()).score
     raw = sum(d.weight * d.value for d in score.dimensions)
@@ -44,7 +53,19 @@ def test_every_dimension_is_bounded_and_explained():
 
 def test_strong_issue_beats_weak_issue():
     weak = candidate(issue=issue(2, title="Change button color", body="Make it blue. " * 10))
-    assert run(candidate()).score.adjusted > run(weak).score.adjusted + 10
+    strong = candidate(issue=approachable())
+    assert run(strong).score.adjusted > run(weak).score.adjusted + 10
+
+
+def test_beginner_friendly_issue_beats_an_equally_documented_hard_one():
+    hard = candidate(issue=issue(2, title="Deadlock when a replica leader fails over"))
+    assert run(candidate(issue=approachable())).score.adjusted > run(hard).score.adjusted + 5
+    assert run(hard).eligible  # harder work is ranked lower, not removed
+
+
+def test_large_scope_is_less_approachable():
+    small, large = candidate(issue=approachable()), candidate(issue=approachable(title="RFC: API"))
+    assert dimension(large, "approachability").value < dimension(small, "approachability").value
 
 
 def test_missing_facts_lower_confidence_and_are_labeled_unknown():

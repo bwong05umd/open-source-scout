@@ -40,10 +40,26 @@ async def discover_issues(
     metrics: RunMetrics,
     now: datetime,
 ) -> list[Issue]:
-    """Return the most recently updated issues, newest first. Raises GitHubError."""
+    """Return beginner issues, then the most recently updated ones. Raises GitHubError."""
+    found: dict[int, Issue] = {}
+    if settings.beginner_labels:
+        found = await _search(client, repository, settings, metrics, now, settings.beginner_labels)
+    recent = await _search(client, repository, settings, metrics, now)
+    return list((found | recent).values())
+
+
+async def _search(
+    client: GitHubClient,
+    repository: str,
+    settings: IssueSettings,
+    metrics: RunMetrics,
+    now: datetime,
+    labels: tuple[str, ...] = (),
+) -> dict[int, Issue]:
     found: dict[int, Issue] = {}  # by number: windows and shifting pages can overlap
     # Newest window last, because the end of the list is popped first.
-    windows = [(now - timedelta(days=settings.updated_within_days), now)]
+    days = settings.beginner_updated_within_days if labels else settings.updated_within_days
+    windows = [(now - timedelta(days=days), now)]
     while windows and len(found) < settings.max_per_repository:
         start, end = windows.pop()
         cursor: str | None = None
@@ -52,7 +68,7 @@ async def discover_issues(
             data = await client.graphql(
                 ISSUE_SEARCH,
                 {
-                    "search": build_search(repository, settings, start, end),
+                    "search": build_search(repository, settings, start, end, labels),
                     "first": min(PAGE_SIZE, wanted),
                     "after": cursor,
                 },
@@ -76,10 +92,16 @@ async def discover_issues(
             if not page["pageInfo"]["hasNextPage"] or len(found) >= settings.max_per_repository:
                 break
             cursor = page["pageInfo"]["endCursor"]
-    return list(found.values())
+    return found
 
 
-def build_search(repository: str, settings: IssueSettings, start: datetime, end: datetime) -> str:
+def build_search(
+    repository: str,
+    settings: IssueSettings,
+    start: datetime,
+    end: datetime,
+    labels: tuple[str, ...] = (),
+) -> str:
     parts = [
         f"repo:{repository} is:issue is:open no:assignee archived:false",
         f"updated:{_timestamp(start)}..{_timestamp(end)}",
@@ -87,6 +109,8 @@ def build_search(repository: str, settings: IssueSettings, start: datetime, end:
     ]
     if settings.exclude_linked_prs:
         parts.append("-linked:pr")
+    if labels:  # a comma means any of these
+        parts.append("label:" + ",".join(f'"{label}"' for label in labels))
     parts += [f'-label:"{label}"' for label in settings.exclude_labels]
     return " ".join(parts)
 

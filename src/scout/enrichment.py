@@ -1,7 +1,6 @@
 """Fetches the extra facts that filtering and scoring need, reusing recent results."""
 
 import asyncio
-import re
 from collections import defaultdict
 from collections.abc import Iterable
 from datetime import datetime, timedelta
@@ -11,6 +10,8 @@ from typing import Any
 
 from pydantic import ValidationError
 
+from scout.ai_policy import classify
+from scout.claims import is_claim, is_hold, opened_prs
 from scout.config import EnrichmentSettings
 from scout.github import GitHubClient, GitHubError
 from scout.models import Issue, IssueFacts, RepositoryFacts, StageFailure
@@ -25,13 +26,18 @@ query RepositoryFacts($owner: String!, $name: String!) {
   rateLimit { cost }
   repository(owner: $owner, name: $name) {
     diskUsage
-    contributingGuidelines { url }
+    contributingGuidelines { url body }
     latestRelease { publishedAt }
     pullRequests(last: 50, states: MERGED) {
       nodes { createdAt mergedAt authorAssociation author { login __typename } }
     }
+    aiPolicy: object(expression: "HEAD:AI_POLICY.md") { ...Text }
+    aiPolicyHidden: object(expression: "HEAD:.github/AI_POLICY.md") { ...Text }
+    agents: object(expression: "HEAD:AGENTS.md") { ...Text }
+    template: object(expression: "HEAD:.github/PULL_REQUEST_TEMPLATE.md") { ...Text }
   }
 }
+fragment Text on Blob { text }
 """
 
 ISSUE_FRAGMENT = """
@@ -39,7 +45,7 @@ fragment Facts on Issue {
   state updatedAt
   assignees(first: 1) { totalCount }
   reactions { totalCount }
-  comments(last: 20) {
+  comments(last: 50) {
     totalCount
     nodes { createdAt authorAssociation author { __typename } body }
   }
@@ -47,30 +53,12 @@ fragment Facts on Issue {
     nodes {
       ... on CrossReferencedEvent {
         willCloseTarget
-        source { __typename ... on PullRequest { number state } }
+        source { __typename ... on PullRequest { number state repository { nameWithOwner } } }
       }
     }
   }
 }
 """
-
-_CLAIM = re.compile(
-    r"\bi(?:'d| would) (?:like|love|be (?:happy|glad)) to "
-    r"(?:work|take|tackle|contribute|pick|fix|implement|submit|open)"
-    r"|\bi(?:'m| am) (?:currently |already |now )?working on"
-    r"|\bi(?:'ll| will) (?:take|work on|pick|submit|open|send|fix|implement|create)\b"
-    r"|\b(?:can|could|may) i (?:please )?(?:take|work on|pick|be assigned)"
-    r"|\bassign (?:this |it )?(?:issue )?to me\b|\bassign me\b|^/(?:assign|take)\b"
-    r"|\bworking on (?:a |the )?(?:fix|pr|patch)\b",
-    re.IGNORECASE | re.MULTILINE,
-)
-
-
-def is_claim(text: str) -> bool:
-    """Whether a comment sounds like someone taking the issue. A heuristic: phrasing varies."""
-    # Quoted lines repeat other people's words.
-    own_words = "\n".join(line for line in text.splitlines() if not line.startswith(">"))
-    return _CLAIM.search(own_words.replace("\N{RIGHT SINGLE QUOTATION MARK}", "'")) is not None
 
 
 async def enrich_repositories(
@@ -87,7 +75,7 @@ async def enrich_repositories(
 
     async def enrich(full_name: str) -> None:
         cached = store.repository_facts(full_name)
-        if cached and cached.fetched_at >= fresh_after:
+        if cached and cached.fetched_at >= fresh_after and cached.ai_policy is not None:
             metrics.cache_hits += 1
             facts[full_name] = cached
             return
@@ -122,6 +110,7 @@ async def enrich_issues(
             cached
             and cached.fetched_at >= fresh_after
             and cached.issue_updated_at >= issue.updated_at
+            and cached.comments_read is not None
         ):
             metrics.cache_hits += 1
             facts[issue.key] = cached
@@ -174,11 +163,15 @@ def parse_repository(name: str, data: dict[str, Any], now: datetime) -> Reposito
         / 3600
         for pr in outside
     ]
+    guide = data["contributingGuidelines"] or {}
+    files = (data.get(name) or {} for name in ("aiPolicy", "aiPolicyHidden", "agents", "template"))
+    documents = [guide.get("body"), *(file.get("text") for file in files)]
+    policy, quote = classify(text for text in documents if text)
     return RepositoryFacts(
         name=name,
         fetched_at=now,
         size_gb=round(data["diskUsage"] / 1024**2, 2),
-        contributing_url=(data["contributingGuidelines"] or {}).get("url"),
+        contributing_url=guide.get("url"),
         last_release_at=(data["latestRelease"] or {}).get("publishedAt"),
         merged_sample=len(merged),
         merged_last_30_days=sum(time >= now - timedelta(days=30) for time in merge_times),
@@ -186,6 +179,8 @@ def parse_repository(name: str, data: dict[str, Any], now: datetime) -> Reposito
         distinct_authors=len(_logins(merged)),
         outside_authors=len(_logins(outside)),
         outside_median_merge_hours=round(median(hours), 1) if hours else None,
+        ai_policy=policy,
+        ai_policy_quote=quote,
     )
 
 
@@ -195,9 +190,15 @@ def parse_issue(key: str, node: dict[str, Any], now: datetime) -> IssueFacts:
     open_prs = [
         (event["source"]["number"], event["willCloseTarget"])
         for event in node["timelineItems"]["nodes"]
-        if event["source"]["__typename"] == "PullRequest" and event["source"]["state"] == "OPEN"
+        if event["source"]["__typename"] == "PullRequest"
+        and event["source"]["state"] == "OPEN"
+        # Forks and unrelated projects can mention the issue too, with numbers of their own.
+        and event["source"]["repository"]["nameWithOwner"].lower() == key.split("#")[0].lower()
     ]
-    closing = {number for number, closes in open_prs if closes}
+    holds = [c["createdAt"] for c in comments if is_hold(c["body"])]
+    announced = {number for c in comments for number in opened_prs(c["body"])}
+    # GitHub only links a pull request that uses its closing keywords. Comments fill the gap.
+    closing = {number for number, closes in open_prs if closes or number in announced}
     return IssueFacts(
         key=key,
         fetched_at=now,
@@ -208,6 +209,8 @@ def parse_issue(key: str, node: dict[str, Any], now: datetime) -> IssueFacts:
         comments=node["comments"]["totalCount"],
         maintainer_commented=any(c["authorAssociation"] in TEAM for c in comments),
         last_claim_at=max(claims, default=None),
+        last_hold_at=max(holds, default=None),
+        comments_read=len(node["comments"]["nodes"]),
         open_closing_prs=tuple(sorted(closing)),
         open_mentioning_prs=tuple(sorted({number for number, _ in open_prs} - closing)),
     )

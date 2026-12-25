@@ -1,8 +1,9 @@
 # Open Source Scout
 
 Finds open-source issues that are worth an engineer's time. Most aggregators list
-`good first issue` labels. Scout aims to rank open work by technical depth, project
-credibility and career relevance, and to show the evidence behind each score.
+`good first issue` labels. Scout aims to rank open work by how approachable, relevant and likely to
+be merged it is, and to show the evidence behind each score. It can also skip projects that refuse
+AI-written code.
 
 **Status: Phase 3 of 5.** The full pipeline is built, including reports, Discord delivery and
 scheduled workflows, and is deployed on GitHub Actions. The first report was delivered on

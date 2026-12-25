@@ -32,8 +32,9 @@ flowchart LR
 ## Selecting repositories
 
 Each topic runs two searches: established projects, and projects created in the last year with a
-lower star threshold. Selection takes the watchlist first, then one result from each search in
-turn, so one busy topic cannot fill every slot.
+lower star threshold. One more search per language finds projects with open beginner issues.
+Selection takes the watchlist first, then beginner projects up to a limit, then one result from
+each topic search in turn, so one busy topic cannot fill every slot.
 
 ## Selecting issues
 

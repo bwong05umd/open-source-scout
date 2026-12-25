@@ -22,7 +22,7 @@ from scout.models import (
     RepositoryFacts,
     Score,
 )
-from scout.text import has_term, prose
+from scout.text import FILE_PATH, has_term, prose
 
 FACT, HEURISTIC, UNKNOWN = EvidenceKind.FACT, EvidenceKind.HEURISTIC, EvidenceKind.UNKNOWN
 Result = tuple[float, float, list[Evidence]]  # value, confidence, evidence
@@ -103,6 +103,12 @@ _WELCOME_LABELS = (
     "contributions welcome",
     "community",
 )
+_BEGINNER_LABELS = (
+    *("good first issue", "good first bug", "first timers only", "beginner", "beginner friendly"),
+    *("easy", "starter", "low hanging fruit", "newcomer"),
+)
+# Concepts where a fix can look right and still be wrong, which is hard to judge as a beginner.
+ADVANCED = {"concurrency", "distributed systems", "performance", "storage and queries"}
 _SLOW_BUILDS = {"C++", "C", "Rust"}
 
 
@@ -127,11 +133,12 @@ def score(
     text = prose(issue.body)
     concepts = find_concepts(issue.title, text)
     results: dict[str, Result] = {
+        "approachability": _approachability(issue.title, text, issue.labels, concepts),
         "relevance": _relevance(repo, issue.title, text, profile),
         "depth": _depth(concepts),
         "credibility": _credibility(repo, repo_facts, now),
         "impact": _impact(issue.title, text, concepts, facts),
-        "feasibility": _feasibility(issue.title, text, issue.labels, repo_facts, facts),
+        "feasibility": _feasibility(text, issue.labels, repo_facts, facts),
         "storytelling": _storytelling(text, concepts, issue.comment_count),
         "hardware": _hardware(repo, text, repo_facts, profile),
     }
@@ -201,6 +208,38 @@ def signature(candidate: Candidate) -> str:
     facts = candidate.issue_facts
     engaged = facts.maintainer_commented if facts else None
     return f"title={candidate.issue.title}|maintainer={engaged}"
+
+
+def is_beginner(labels: Iterable[str]) -> bool:
+    return has_term(" | ".join(labels), _BEGINNER_LABELS)
+
+
+def _approachability(
+    title: str, text: str, labels: tuple[str, ...], concepts: dict[str, float]
+) -> Result:
+    """Could a newer engineer with AI help build this, check it and understand it?"""
+    value, confidence, evidence = 0.35, 0.65, []
+    if is_beginner(labels):
+        value, confidence = value + 0.5, 0.9
+        evidence.append(Evidence(kind=FACT, text="maintainers labeled it beginner friendly"))
+    else:
+        evidence.append(Evidence(kind=UNKNOWN, text="no beginner label"))
+    if _REPRODUCTION.search(text):
+        value += 0.2
+        evidence.append(Evidence(kind=HEURISTIC, text="clear way to check that a fix works"))
+    if _REASONING.search(text):
+        value += 0.1
+        evidence.append(Evidence(kind=HEURISTIC, text="explains a cause or possible fix"))
+    if FILE_PATH.search(text):
+        value += 0.1
+        evidence.append(Evidence(kind=HEURISTIC, text="names the code involved"))
+    if advanced := sorted(ADVANCED & concepts.keys()):
+        value -= 0.35 * min(1, sum(concepts[name] for name in advanced))
+        evidence.append(Evidence(kind=HEURISTIC, text=f"harder topics: {', '.join(advanced)}"))
+    if _LARGE_SCOPE.search(title):
+        value -= 0.35
+        evidence.append(Evidence(kind=HEURISTIC, text="title suggests a large or undecided scope"))
+    return value, confidence, evidence
 
 
 def _relevance(repo: Repository, title: str, text: str, profile: ProfileSettings) -> Result:
@@ -278,7 +317,6 @@ def _impact(title: str, text: str, concepts: dict[str, float], facts: IssueFacts
 
 
 def _feasibility(
-    title: str,
     text: str,
     labels: tuple[str, ...],
     repo_facts: RepositoryFacts | None,
@@ -320,9 +358,6 @@ def _feasibility(
             numbers = ", ".join(f"#{number}" for number in facts.open_mentioning_prs)
             value -= 0.15
             evidence.append(Evidence(kind=FACT, text=f"open pull requests mention it: {numbers}"))
-    if _LARGE_SCOPE.search(title):
-        value -= 0.3
-        evidence.append(Evidence(kind=HEURISTIC, text="title suggests a large or undecided scope"))
     if _AUTHOR_OFFERS.search(text):
         value -= 0.2
         evidence.append(Evidence(kind=HEURISTIC, text="the author may plan to fix it"))

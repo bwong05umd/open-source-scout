@@ -5,16 +5,18 @@ from datetime import timedelta
 import httpx
 import pytest
 
-from builders import BODY
+from builders import BODY, repository_facts
 from conftest import NOW, issue_node, issue_page, repo_json
-from scout.config import Config, RepositorySettings
-from scout.enrichment import is_claim, parse_issue, parse_repository
+from scout.claims import is_claim, is_hold, opened_prs
+from scout.config import Config, EnrichmentSettings, RepositorySettings
+from scout.enrichment import parse_issue, parse_repository
 from scout.pipeline import run_ranking
 from scout.storage import Store
 
 pytestmark = pytest.mark.anyio
 
 USER = {"login": "ann", "__typename": "User"}
+IN_REPO = {"repository": {"nameWithOwner": "a/b"}}
 BOT = {"login": "bot", "__typename": "Bot"}
 
 
@@ -91,7 +93,7 @@ def test_repository_facts_exclude_bots_and_separate_the_team():
 
 def test_issue_facts_separate_closing_and_mentioning_pull_requests():
     def event(number, state, closes):
-        source = {"__typename": "PullRequest", "number": number, "state": state}
+        source = {"__typename": "PullRequest", "number": number, "state": state, **IN_REPO}
         return {"willCloseTarget": closes, "source": source}
 
     node = facts_node(
@@ -182,3 +184,97 @@ async def test_interrupted_run_keeps_finished_work(make_client, metrics, tmp_pat
         assert store.run_statuses() == ["interrupted", "finished"]
     assert len(ranked) == 4
     assert github.calls["repository"] == 2  # not fetched again after the crash
+
+
+def test_repository_rules_on_ai_are_collected():
+    node = repo_node() | {"agents": {"text": "We do not accept LLM-generated contributions."}}
+    facts = parse_repository("acme/db", node, NOW)
+    assert facts.ai_policy == "banned"
+    assert parse_repository("acme/db", repo_node(), NOW).ai_policy == "not_found"
+
+
+async def test_beginner_issues_are_looked_up_before_higher_scores(make_client, metrics):
+    looked_up = []
+
+    def handler(request):
+        if request.method == "GET":
+            return httpx.Response(200, json=repo_json("a/one"))
+        query = json.loads(request.content)["query"]
+        if "IssueSearch" in query:
+            strong = issue_node(1, title="API error", body=BODY)
+            labels = {"nodes": [{"name": "Good-First-Issue"}]}
+            weak = issue_node(2, title="Tidy up", body="Rename things. " * 10, labels=labels)
+            return httpx.Response(200, json=issue_page([strong, weak]))
+        if "RepositoryFacts" in query:
+            return httpx.Response(200, json={"data": {"repository": repo_node(pull())}})
+        looked_up.extend(re.findall(r"i(\d+): issue", query))
+        return httpx.Response(200, json={"data": {"repository": {"i2": facts_node()}}})
+
+    config = Config(
+        repositories=RepositorySettings(watchlist=("a/one",)),
+        enrichment=EnrichmentSettings(max_issues=1),
+    )
+    with Store(":memory:") as store:
+        await run_ranking(make_client(handler), store, config, metrics, NOW)
+    assert looked_up == ["2"]
+
+
+async def test_facts_saved_before_ai_rules_existed_are_fetched_again(make_client, metrics):
+    github = FakeGitHub()
+    with Store(":memory:") as store:
+        store.save_repository_facts(repository_facts("a/one", ai_policy=None))
+        store.save_repository_facts(repository_facts("b/two", ai_policy="allowed"))
+        await run_ranking(make_client(github), store, CONFIG, metrics, NOW)
+    assert github.calls["repository"] == 1
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "Hello, would love to take this on!",
+        "Hi, I'm picking this up and will open a draft PR in the next few days.",
+        "I can take this up if maintainers agree.",
+        "I am interested to work on this",
+        "Opened #77163 as a Draft follow-up.",
+        "@ann I opened #77620, which fixes the HTTP 500",
+        "Thanks for picking this up!",
+        "I'm looking into this.",
+    ],
+)
+def test_real_claim_wording_is_caught(text):
+    assert is_claim(text)
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "I'm not working on it myself.",
+        "I have not opened a PR because the fix depends on the design.",
+        "Nobody is working on a fix as far as I know.",
+        "I won't open a PR for this one.",
+        "If you are interested in working on this, read the guide first.",
+        "I'd like to ask which fix you prefer.",
+        "I can reproduce this on main.",
+    ],
+)
+def test_other_wording_is_not_a_claim(text):
+    assert not is_claim(text)
+
+
+def test_holds_are_recognized():
+    assert is_hold("The upstream issue is still on hold so you can't pick this up")
+    assert is_hold("I'd like this once it's ready for contributions")
+    assert is_hold("so the Core team will take it.")
+    assert not is_hold("Threads hold on to the lock")
+
+
+def test_pull_request_announced_in_a_comment_counts_as_competing():
+    assert opened_prs("I've opened #12 with a fix, see #99\nRelated: #13") == {12, 99}
+    source = {"__typename": "PullRequest", "number": 12, "state": "OPEN", **IN_REPO}
+    event = {"willCloseTarget": False, "source": source}
+    node = facts_node(comment("I've opened #12 with a fix"), events=[event])
+    assert parse_issue("a/b#9", node, NOW).open_closing_prs == (12,)
+
+    elsewhere = event | {"source": source | {"repository": {"nameWithOwner": "fork/b"}}}
+    facts = parse_issue("a/b#9", facts_node(events=[elsewhere]), NOW)
+    assert facts.open_closing_prs == facts.open_mentioning_prs == ()

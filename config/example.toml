@@ -7,11 +7,9 @@ watchlist = [
   "ray-project/ray",
   "open-telemetry/opentelemetry-collector",
   "temporalio/temporal",
-  "duckdb/duckdb",
   "BerriAI/litellm",
   "qdrant/qdrant",
   "fastapi/fastapi",
-  "opentofu/opentofu",
   "astral-sh/uv",
 ]
 exclude = []
@@ -33,13 +31,20 @@ pushed_within_days = 30
 emerging_min_stars = 200
 emerging_created_within_days = 365
 results_per_topic = 15
-max_repositories = 40
+max_repositories = 60
+# Also look for projects in these languages that have open beginner issues.
+beginner_languages = ["python", "java", "go", "typescript"]
+beginner_min_issues = 5
+beginner_repositories = 25
 
 [issues]
 updated_within_days = 90
 max_per_repository = 150
 exclude_labels = ["documentation", "duplicate", "invalid", "wontfix", "question"]
 exclude_linked_prs = true
+# Searched for separately, so newer issues cannot crowd them out.
+beginner_labels = ["good first issue", "good-first-issue", "beginner", "easy", "starter"]
+beginner_updated_within_days = 365
 
 [github]
 max_concurrency = 8
@@ -52,6 +57,8 @@ api_budget = 800
 
 [profile]
 has_gpu = false
+# Skip projects whose rules refuse AI-written contributions.
+uses_ai = true
 # Full clone size. Larger repositories are rejected.
 max_repository_gb = 5
 
@@ -101,11 +108,15 @@ max_issue_age_days = 730
 inactive_after_days = 45
 # A comment such as "I'm working on this" stops blocking after this long.
 claim_expires_days = 30
+# The same for comments such as "on hold" or "not ready for contributions".
+hold_expires_days = 180
+# Skip issues that any open pull request in the same project mentions. It may be an unlinked fix.
+reject_mentioning_prs = true
 reject_labels = ["stale", "blocked", "on hold", "pending-decision", "awaiting-details", "needs-community-input", "external-issue", "autoteam"]
 
 [ranking]
-# Not calibrated yet: 75 and 40 are starting guesses. See docs/scoring.md.
-threshold = 75
+# Not calibrated yet: 65 and 40 are starting guesses. See docs/scoring.md.
+threshold = 65
 prior = 40
 max_recommendations = 5
 max_per_repository = 2
@@ -115,10 +126,11 @@ max_per_repository = 2
 timezone = "UTC"
 
 [ranking.weights]
-relevance = 25
-depth = 20
-credibility = 15
-impact = 15
-feasibility = 10
-storytelling = 10
+approachability = 25
+relevance = 20
+feasibility = 20
+depth = 10
+credibility = 10
+impact = 5
+storytelling = 5
 hardware = 5

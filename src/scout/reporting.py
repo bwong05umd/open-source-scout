@@ -4,14 +4,14 @@ Everything is derived from collected facts or fixed templates, and templates are
 """
 
 import re
-from collections.abc import Sequence
+from collections.abc import Iterable, Mapping, Sequence
 from datetime import datetime
 from zoneinfo import ZoneInfo
 
 from scout.config import Config
-from scout.models import Assessment, EvidenceKind, Report, ReportItem
-from scout.ranking import find_concepts
-from scout.text import printable, prose
+from scout.models import AiPolicy, Assessment, EvidenceKind, IssueFacts, Report, ReportItem
+from scout.ranking import ADVANCED, find_concepts, is_beginner
+from scout.text import FILE_PATH, printable, prose
 
 PROBLEM_CHARS = 400
 
@@ -54,10 +54,6 @@ _GUIDES = {
         "Backend engineer",
     ),
 }
-_FILE = re.compile(
-    r"(?<![\w/.:-])(?:[\w.-]+/)+[\w-]+\.(?:py|java|go|rs|ts|tsx|js|cc|cpp|c|h|hpp)\b"
-)
-_ADVANCED = {"concurrency", "distributed systems", "storage and queries"}
 
 
 def report_day(now: datetime, config: Config) -> str:
@@ -88,7 +84,7 @@ def _item(assessment: Assessment) -> ReportItem:
     text = " ".join(printable(prose(issue.body), keep_newlines=True).split())
     strengths = find_concepts(issue.title, text)
     concepts = sorted(strengths, key=lambda name: (-strengths[name], name))[:4]
-    difficulty, effort = _difficulty(concepts)
+    difficulty, effort = _difficulty(strengths, issue.labels)
 
     blockers = []
     if facts and not facts.maintainer_commented:
@@ -99,6 +95,12 @@ def _item(assessment: Assessment) -> ReportItem:
         blockers.append("GitHub could not identify the license, so read it first")
     hardware = next(d for d in assessment.score.dimensions if d.name == "hardware")
     blockers += [e.text for e in hardware.evidence if e.kind is EvidenceKind.HEURISTIC]
+
+    ai_rules = "Unknown, so check the contributing guide"
+    if repo_facts and repo_facts.ai_policy is AiPolicy.NOT_FOUND:
+        ai_rules = "None found, so check the contributing guide"
+    elif repo_facts and repo_facts.ai_policy_quote:
+        ai_rules = f'Read them first. Found: "{printable(repo_facts.ai_policy_quote)}"'
 
     activity = "Unknown"
     if repo_facts:
@@ -125,14 +127,17 @@ def _item(assessment: Assessment) -> ReportItem:
         effort_guess=effort,
         maintainer_activity=activity,
         related_pull_requests=facts.open_mentioning_prs if facts else (),
+        availability=_availability(facts),
+        ai_rules=ai_rules,
         contributing_url=repo_facts.contributing_url if repo_facts else None,
-        mentioned_files=tuple(dict.fromkeys(_FILE.findall(text)))[:5],
+        mentioned_files=tuple(dict.fromkeys(FILE_PATH.findall(text)))[:5],
         blockers=tuple(blockers),
         generic_approach=(
             "Read the contributing guide and comment to confirm the approach before coding",
-            "Reproduce the problem on the latest main branch",
+            "Ask your AI tool to explain the code involved, then reproduce the problem yourself",
             "Write a failing test, then make the smallest change that passes it",
             "Measure before and after if the issue is about speed or memory",
+            "Open a pull request only when you can explain every line without the AI tool",
         ),
         roles=tuple(dict.fromkeys(_GUIDES[name][1] for name in concepts)) or ("Backend engineer",),
         resume_bullet_template=(
@@ -143,11 +148,25 @@ def _item(assessment: Assessment) -> ReportItem:
     )
 
 
-def _difficulty(concepts: Sequence[str]) -> tuple[str, str]:
-    advanced = len(_ADVANCED & set(concepts))
-    if advanced >= 2:
+def _availability(facts: IssueFacts | None) -> str:
+    if facts is None or facts.comments_read is None:
+        return "Unknown, so read the comments first"
+    if facts.last_claim_at:
+        return (
+            f"Someone showed interest on {facts.last_claim_at:%Y-%m-%d}, and no newer claim was "
+            "found. Ask whether they are still on it"
+        )
+    read = f"{facts.comments_read} of {facts.comments}" if facts.comments else "no"
+    return f"No claim found ({read} comments read). Check again before you start"
+
+
+def _difficulty(strengths: Mapping[str, float], labels: Iterable[str]) -> tuple[str, str]:
+    if is_beginner(labels):
+        return "beginner friendly (maintainer label)", "a few days part-time"
+    advanced = sum(strengths.get(name, 0) for name in ADVANCED)
+    if advanced >= 1.5:
         return "hard", "2 to 4 weeks part-time"
-    if advanced == 1 or len(concepts) >= 3:
+    if advanced >= 0.5 or len(strengths) >= 4:
         return "moderate", "1 to 2 weeks part-time"
     return "approachable", "a few days part-time"
 
@@ -179,6 +198,8 @@ def render_markdown(report: Report) -> str:
             ("Maintainers", item.maintainer_activity),
             ("Open pull requests mentioning it", related or "none found"),
             ("Files named in the issue (not checked)", ", ".join(item.mentioned_files)),
+            ("Is anyone on it", item.availability),
+            ("Project rules on AI", item.ai_rules),
             ("Watch out for", "; ".join(item.blockers)),
             ("Rough guess", f"{item.difficulty_guess}, {item.effort_guess}"),
             ("Relevant roles", ", ".join(item.roles)),

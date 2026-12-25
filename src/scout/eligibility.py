@@ -4,7 +4,7 @@ import re
 from datetime import datetime, timedelta
 
 from scout.config import EligibilitySettings, ProfileSettings
-from scout.models import Candidate, Rejection
+from scout.models import AiPolicy, Candidate, Rejection
 from scout.text import has_term
 
 _LEARNING = re.compile(
@@ -54,6 +54,8 @@ def check(
             reject("inactive", f"last merge was {repo_facts.last_merged_at:%Y-%m-%d}")
         if repo_facts.size_gb > profile.max_repository_gb:
             reject("too_large", f"repository is {repo_facts.size_gb:.1f} GB")
+        if profile.uses_ai and repo_facts.ai_policy is AiPolicy.BANNED:
+            reject("ai_not_allowed", f"project rules say: {repo_facts.ai_policy_quote}")
 
     if issue.author_is_bot:
         reject("bot_author", "opened by a bot")
@@ -80,7 +82,13 @@ def check(
         if facts.open_closing_prs:
             numbers = ", ".join(f"#{number}" for number in facts.open_closing_prs)
             reject("competing_pr", f"open pull request would close it: {numbers}")
+        if settings.reject_mentioning_prs and facts.open_mentioning_prs:
+            numbers = ", ".join(f"#{number}" for number in facts.open_mentioning_prs)
+            reject("possible_pr", f"open pull request mentions it: {numbers}")
         expiry = timedelta(days=settings.claim_expires_days)
         if facts.last_claim_at and now - facts.last_claim_at <= expiry:
             reject("claimed", f"a comment on {facts.last_claim_at:%Y-%m-%d} appears to claim it")
+        on_hold = timedelta(days=settings.hold_expires_days)
+        if facts.last_hold_at and now - facts.last_hold_at <= on_hold:
+            reject("on_hold", f"a comment on {facts.last_hold_at:%Y-%m-%d} says it is not open yet")
     return tuple(found)
