@@ -20,6 +20,9 @@ _OPENED = (
     r"(?:opened|submitted|raised|created|sent|put up)\b"
 )
 
+# Someone in the thread already has a working change.
+_HAS_PATCH = r"\b(?:with|applied|tried|tested) your (?:patch|diff|fix|branch|change)\b"
+
 _CLAIM = re.compile(
     rf"\b(?:i|we|team)(?:'d| would){_WORDS} (?:like|love) to {_OFFER}"
     rf"|\b(?:i|we)(?:'m| am|'re| are) proposing to\b"
@@ -43,6 +46,7 @@ _CLAIM = re.compile(
     r"|(?:^|[.!] )(?:taking|picking|claiming) (?:this|it)\b"
     r"|(?<!anyone )(?<!anybody )(?<!nobody is )(?<!not )\bworking on (?:a |the )?(?:fix|pr|patch)\b"
     rf"|{_OPENED}.{{0,60}}{_PR}"
+    rf"|{_HAS_PATCH}"
     r"|\bthank(?:s| you) for (?:picking|taking) (?:this|it)\b",
     re.IGNORECASE | re.MULTILINE,
 )
@@ -63,6 +67,10 @@ _DOUBT = re.compile(
     r"(?: \w+){0,2} reproduc"
     r"|(?<!you )\b(?:could not|couldn't|cannot|can't|unable to) (?:get|trigger|see|observe)"
     r" (?:the|this|that) (?:hang|bug|issue|error|crash|problem|failure|behaviou?r)\b"
+    r"|\b(?:can|could|should) (?:this |the |issue |now |probably ){0,3}be closed\b"
+    r"|\b(?:a )?duplicate of (?:#\d|https)"
+    r"|\bfix (?:for this )?(?:is|landed|shipped|was released) in\b"
+    r"|\b(?:includes|contains) the\b.{0,40}\bfix\b"
     r"|\b(?:already|now|since) (?:been )?(?:fixed|resolved)\b"
     r"|\b(?:looks?|seems?|appears?)(?: (?!not\b)\w+){0,3} (?:fixed|resolved)\b"
     r"|\b(?:has|have) been (?:fixed|resolved)\b"

@@ -242,6 +242,7 @@ async def test_facts_saved_before_ai_rules_existed_are_fetched_again(make_client
         "I'd like to extract the task error helpers. Is this scope available and useful?",
         "Our team would like to contribute to this issue",
         "Can I get assigned to this issue",
+        "With your patch, all four retried once.",
     ],
 )
 def test_real_claim_wording_is_caught(text):
@@ -292,6 +293,10 @@ def test_pull_request_announced_in_a_comment_counts_as_competing():
         "Fixed on main in 40ea83a120. Could you retest?",
         "I haven't found evidence that this occurs in production.",
         "IMO it's working as intended.",
+        "The fix for this is in Ray 2.60.0 and later",
+        "The check is already in place. So can this issue be closed?",
+        "I agree that this issue can now be closed as a duplicate of #65694.",
+        "Ray 2.61.0 includes the Python 3.14 async-actor fix from #64772",
     ],
 )
 def test_doubts_are_recognized(text):

@@ -192,6 +192,7 @@ def select(
             not item.eligible
             or item.candidate.issue_facts is None
             or item.score.adjusted < settings.threshold
+            or _value(item, "approachability") < settings.min_approachability
             or blocked.get(item.key) in ("", signature(item.candidate))
             or per_repository.get(name, 0) >= settings.max_per_repository
         ):
@@ -201,6 +202,10 @@ def select(
         if len(chosen) >= settings.max_recommendations:
             break
     return chosen
+
+
+def _value(item: Assessment, dimension: str) -> float:
+    return next(part.value for part in item.score.dimensions if part.name == dimension)
 
 
 def signature(candidate: Candidate) -> str:
@@ -354,6 +359,14 @@ def _feasibility(
             evidence.append(Evidence(kind=FACT, text="a maintainer has commented"))
         else:
             evidence.append(Evidence(kind=UNKNOWN, text="no visible maintainer comment"))
+        if facts.last_claim_at:
+            value -= 0.25
+            evidence.append(
+                Evidence(
+                    kind=HEURISTIC,
+                    text=f"someone showed interest on {facts.last_claim_at:%Y-%m-%d}",
+                )
+            )
         if facts.open_mentioning_prs:
             numbers = ", ".join(f"#{number}" for number in facts.open_mentioning_prs)
             value -= 0.15

@@ -1,4 +1,5 @@
 import random
+from datetime import timedelta
 
 import pytest
 from pydantic import ValidationError
@@ -29,7 +30,8 @@ def dimension(item, name):
 def approachable(**overrides):
     fields = {
         "title": "API returns 500 on an empty list",
-        "body": "Steps to reproduce: send []. Root cause: src/api/list.py reads the first item.",
+        "body": "Steps to reproduce: send []. Root cause: src/api/list.py reads the first item "
+        "without checking that there is one.",
         "labels": {"nodes": [{"name": "good first issue"}]},
     }
     return issue(1, **(fields | overrides))
@@ -129,3 +131,19 @@ def test_text_matching():
 def test_weights_must_total_100():
     with pytest.raises(ValidationError, match="add up to 100"):
         Weights(relevance=50)
+
+
+def test_select_can_require_approachable_issues():
+    easy = run(candidate(issue=approachable()))
+    hard = run(candidate(2, issue=issue(2, title="Deadlock when a replica leader fails over")))
+    settings = RankingSettings(threshold=0, min_approachability=0.7)
+    assert select([hard, easy], settings, {}) == [easy]
+
+
+def test_old_claim_ranks_below_an_unclaimed_issue():
+    free = candidate(issue=approachable())
+    claimed = candidate(
+        issue=approachable(), issue_facts=issue_facts(last_claim_at=NOW - timedelta(days=60))
+    )
+    assert run(claimed).eligible
+    assert run(claimed).score.adjusted < run(free).score.adjusted

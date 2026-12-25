@@ -116,10 +116,10 @@ detection of comments that claim an issue, put it on hold or doubt that it is st
 | API units | 156 | 293 |
 | Duration | 21s | 34-41s |
 
-**Tested:** 193 unit tests on Python 3.12 and 3.13, one live test, Ruff, and mypy in strict mode.
+**Tested:** 202 unit tests on Python 3.12 and 3.13, one live test, Ruff, and mypy in strict mode.
 
 **Known gaps**
-- Beginner issues are scarce: most are old, claimed or in projects that refuse AI-written code. The
+- Beginner issues were scarce in these projects. The next section changes where Scout looks. The
   "before" count of 4 used weaker claim checks, so the two counts are not directly comparable.
 - Skipping every issue that an open pull request mentions removed 35 otherwise eligible issues. Some
   of those mentions are probably harmless.
@@ -127,3 +127,26 @@ detection of comments that claim an issue, put it on hold or doubt that it is st
 - AI rules are found by pattern matching. An early version misread one project's ban as permission.
 - A maintainer's beginner label is trusted, although some labeled issues look hard.
 - Whether the new ranking fits the user better is unmeasured until labels exist.
+
+## Project mix change: mid-sized projects (built 2026-12-25)
+
+**Why:** a manual read of one report's five picks found one worth considering. The others were
+already fixed, probably fixed, patched by the reporter, or needed a different design. All came from
+very large or complex systems.
+
+**Built:** no fixed watchlist, a 20,000-star limit, beginner searches for every topic, a minimum
+number of outside contributors, an approachability minimum, at most three picks, and more wording
+for bugs that are already fixed.
+
+**Evidence:** a sample of 196 mid-sized Python, Java and TypeScript projects, of which 170 were
+checked, had 94 with open, unassigned beginner issues, 364 issues in total.
+
+**Measured** (one local run, live data, empty cache): 3,483 issues in 60
+projects, 268 API units and no failures in 30s. Of 39 issues with a beginner label, 7 passed every
+filter. The last wording and scoring adjustments came after this run.
+
+**Known gaps**
+- Beginner projects are picked by recent activity, so results vary between runs.
+- Smaller projects are less well known, which may matter less to recruiters. That is a deliberate
+  trade for a better chance of a merged change.
+- A maintainer preferring another solution, or a private plan for the work, is still not detected.

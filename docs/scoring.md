@@ -22,7 +22,8 @@ Scout skips an issue that has an assignee, an open pull request that would close
 comment that sounds like a claim ("I'm picking this up", "I opened #123"). It also skips issues
 that a comment calls on hold or not ready for contributions. It reads the latest 50 comments. With
 `reject_mentioning_prs`, any open pull request in the same project that mentions the issue is enough
-to skip it. A claim stops counting after 30 days and a hold after 180, but the report still mentions old claims.
+to skip it. A claim stops counting after 30 days and a hold after 180, but an old claim still
+lowers the score and appears in the report.
 
 On comments from 200 live issues, the rules written on 2026-12-25 found recent claims on 68 issues.
 The earlier ones found 47, and none were lost. The new rules were written from the same comments,
@@ -58,6 +59,12 @@ because few of a busy project's newest issues carry the label.
 Code blocks, template comments and collapsed logs are ignored, because they mention everything.
 Each dimension lists its evidence as `fact`, `heuristic` or `unknown`.
 
+## The bar for a recommendation
+
+An issue needs a score of at least `threshold` and an approachability of at least
+`min_approachability`. The example config also skips projects with fewer than three recent merged
+authors from outside the team. A report has at most three issues, and can have none.
+
 ## Confidence
 
 `adjusted = confidence × raw + (1 − confidence) × prior`
@@ -77,6 +84,6 @@ mediocre prior (40), so a thinly documented issue cannot rank high on guesses.
 share. About 100 labels gives wide intervals. One person's labels measure fit to that person. If
 weights are tuned on these labels, new labels are needed for an unbiased result.
 
-**Status.** No labels exist yet. The weights, the prior and the threshold of 65 are untested
+**Status.** No labels exist yet. The weights, the prior and the threshold of 66 are untested
 starting values. The threshold was 75 until the weights changed on 2026-12-25, when no live issue
 reached it.

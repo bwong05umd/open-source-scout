@@ -16,7 +16,7 @@ EXAMPLE = Path(__file__).parents[2] / "config" / "example.toml"
 
 
 def test_example_config_is_valid():
-    assert "vllm-project/vllm" in load_config(EXAMPLE).repositories.watchlist
+    assert "database" in load_config(EXAMPLE).repositories.topics
 
 
 @pytest.mark.parametrize(

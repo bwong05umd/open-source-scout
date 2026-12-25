@@ -31,8 +31,12 @@ flowchart LR
 
 ## Selecting repositories
 
-Each topic runs two searches: established projects, and projects created in the last year with a
-lower star threshold. One more search per language finds projects with open beginner issues.
+Each topic runs three searches: established projects, projects created in the last year with a
+lower star threshold, and projects with open beginner issues in chosen languages. GitHub allows 30
+searches a minute, so the example config uses nine topics. An optional star limit leaves out the
+largest projects, whose easy issues go quickly. Beginner results are sorted by recent updates, so
+the mix changes from day to day.
+
 Selection takes the watchlist first, then beginner projects up to a limit, then one result from
 each topic search in turn, so one busy topic cannot fill every slot.
 

@@ -85,3 +85,10 @@ def test_doubt_rejects_unless_the_problem_was_confirmed_since():
 
     assert found(None) == found(NOW - timedelta(days=9)) == {"doubtful"}
     assert found(NOW - timedelta(days=5)) == found(NOW - timedelta(days=1)) == set()
+
+
+def test_projects_that_rarely_merge_outsiders_can_be_skipped():
+    strict = SETTINGS.model_copy(update={"min_outside_authors": 3})
+    for authors, expected in ((2, ["few_outsiders"]), (3, [])):
+        item = candidate(repository_facts=repository_facts(outside_authors=authors))
+        assert [r.rule for r in check(item, strict, ProfileSettings(), NOW)] == expected

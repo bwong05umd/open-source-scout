@@ -54,6 +54,11 @@ def check(
             reject("inactive", f"last merge was {repo_facts.last_merged_at:%Y-%m-%d}")
         if repo_facts.size_gb > profile.max_repository_gb:
             reject("too_large", f"repository is {repo_facts.size_gb:.1f} GB")
+        if repo_facts.outside_authors < settings.min_outside_authors:
+            reject(
+                "few_outsiders",
+                f"only {repo_facts.outside_authors} recent merged authors from outside the team",
+            )
         if profile.uses_ai and repo_facts.ai_policy is AiPolicy.BANNED:
             reject("ai_not_allowed", f"project rules say: {repo_facts.ai_policy_quote}")
 

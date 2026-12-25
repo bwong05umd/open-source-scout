@@ -2,26 +2,17 @@
 
 [repositories]
 # Always scanned, whatever their stars or topics.
-watchlist = [
-  "vllm-project/vllm",
-  "ray-project/ray",
-  "open-telemetry/opentelemetry-collector",
-  "temporalio/temporal",
-  "BerriAI/litellm",
-  "qdrant/qdrant",
-  "fastapi/fastapi",
-  "astral-sh/uv",
-]
+watchlist = []
 exclude = []
+# Each topic costs three searches, and GitHub allows 30 a minute.
 topics = [
-  "llm-inference",
+  "llm",
   "ai-agents",
-  "distributed-systems",
   "backend",
-  "cloud-native",
   "database",
-  "data-pipeline",
   "developer-tools",
+  "cli",
+  "api",
   "observability",
   "security",
 ]
@@ -32,10 +23,13 @@ emerging_min_stars = 200
 emerging_created_within_days = 365
 results_per_topic = 15
 max_repositories = 60
+# The largest projects have few easy issues left. The watchlist ignores this limit.
+max_stars = 20000
 # Also look for projects in these languages that have open beginner issues.
-beginner_languages = ["python", "java", "go", "typescript"]
-beginner_min_issues = 5
-beginner_repositories = 25
+beginner_languages = ["python", "java", "typescript"]
+beginner_min_issues = 2
+beginner_min_stars = 1000
+beginner_repositories = 50
 
 [issues]
 updated_within_days = 90
@@ -106,19 +100,24 @@ min_body_chars = 100
 max_issue_age_days = 730
 # No human pull request merged for this long means the project is inactive.
 inactive_after_days = 45
+# Skip projects that rarely merge work from people outside the team.
+min_outside_authors = 3
 # A comment such as "I'm working on this" stops blocking after this long.
 claim_expires_days = 30
 # The same for comments such as "on hold" or "not ready for contributions".
 hold_expires_days = 180
 # Skip issues that any open pull request in the same project mentions. It may be an unlinked fix.
 reject_mentioning_prs = true
-reject_labels = ["stale", "blocked", "on hold", "pending-decision", "awaiting-details", "needs-community-input", "external-issue", "autoteam"]
+reject_labels = ["stale", "blocked", "on hold", "pending-decision", "awaiting-details", "needs-community-input", "external-issue", "autoteam", "awaiting-more-evidence", "needs-repro", "needs-reproduction", "needs-info", "needs-more-info", "cannot-reproduce", "needs-approval"]
 
 [ranking]
-# Not calibrated yet: 65 and 40 are starting guesses. See docs/scoring.md.
-threshold = 65
+# Not calibrated yet: 66 and 40 are starting guesses. See docs/scoring.md.
+threshold = 66
 prior = 40
-max_recommendations = 5
+# A maximum, not a goal. Some days have fewer, or none.
+max_recommendations = 3
+# Never recommend issues that look less approachable than this, from 0 to 1.
+min_approachability = 0.65
 max_per_repository = 2
 
 [report]

@@ -35,9 +35,13 @@ class RepositorySettings(_Section):
     emerging_created_within_days: int = Field(default=365, ge=1)
     results_per_topic: int = Field(default=15, ge=1, le=1000)
     max_repositories: int = Field(default=40, ge=1)
+    # Applies to searches, not to the watchlist. The largest projects have few easy issues left.
+    max_stars: int | None = Field(default=None, ge=1)
     # Projects in these languages with open beginner issues get up to beginner_repositories places.
+    # Each topic is searched, or everything if there are no topics.
     beginner_languages: tuple[Language, ...] = ()
     beginner_min_issues: int = Field(default=5, ge=1)
+    beginner_min_stars: int = Field(default=500, ge=0)
     beginner_repositories: int = Field(default=20, ge=0)
 
 
@@ -87,6 +91,8 @@ class EnrichmentSettings(_Section):
 class EligibilitySettings(_Section):
     min_body_chars: int = Field(default=100, ge=0)
     max_issue_age_days: int = Field(default=730, ge=1)
+    # Fewer recent merged authors from outside the team suggests outside work is rarely accepted.
+    min_outside_authors: int = Field(default=0, ge=0)
     inactive_after_days: int = Field(default=45, ge=1)
     claim_expires_days: int = Field(default=30, ge=0)
     # A mention is often an unlinked fix, but can also be a passing reference.
@@ -118,6 +124,8 @@ class RankingSettings(_Section):
     threshold: float = Field(default=65, ge=0, le=100)
     # Score assumed for an opportunity about which nothing is known.
     prior: float = Field(default=40, ge=0, le=100)
+    # Below this share of the approachability dimension, an issue is not recommended at all.
+    min_approachability: Fraction = 0
     max_recommendations: int = Field(default=5, ge=1)
     max_per_repository: int = Field(default=2, ge=1)
 

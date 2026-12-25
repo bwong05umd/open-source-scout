@@ -145,3 +145,13 @@ async def test_beginner_issues_survive_the_cap(make_client, metrics):
     settings = IssueSettings(max_per_repository=1, beginner_labels=("good first issue", "easy"))
     found = await discover_issues(make_client(handler), "a/b", settings, metrics, NOW)
     assert [issue.number for issue in found] == [1, 2]
+
+
+def test_star_limit_and_topics_shape_the_searches():
+    settings = RepositorySettings(
+        topics=("cli",), max_stars=9000, beginner_languages=("python", "java")
+    )
+    queries = [query for query, _ in build_queries(settings, NOW)]
+    assert len(queries) == 3
+    assert all("topic:cli" in query and "..9000" in query for query in queries)
+    assert "language:python language:java stars:500..9000" in queries[-1]

@@ -35,7 +35,8 @@ async def discover_repositories(
         limit = settings.results_per_topic
         params: dict[str, str | int] = {
             "q": query,
-            "sort": "stars",
+            # Recently updated gives a changing mix, instead of the same largest projects each day.
+            "sort": "updated" if source is DiscoverySource.BEGINNER else "stars",
             "order": "desc",
             "per_page": min(limit, 100),
         }
@@ -66,19 +67,29 @@ def build_queries(settings: RepositorySettings, now: datetime) -> list[tuple[str
     common = f"archived:false fork:false pushed:>={pushed}"
     queries = []
     for topic in settings.topics:
-        established = f"topic:{topic} stars:>={settings.min_stars} {common}"
+        established = f"topic:{topic} {_stars(settings.min_stars, settings)} {common}"
         emerging = (
-            f"topic:{topic} stars:>={settings.emerging_min_stars} created:>={created} {common}"
+            f"topic:{topic} {_stars(settings.emerging_min_stars, settings)} "
+            f"created:>={created} {common}"
         )
         queries.append((established, DiscoverySource.ESTABLISHED))
         queries.append((emerging, DiscoverySource.EMERGING))
-    for language in settings.beginner_languages:
+    if settings.beginner_languages:
+        # Several language qualifiers mean any of them.
+        languages = " ".join(f"language:{name}" for name in settings.beginner_languages)
         beginner = (
-            f"good-first-issues:>={settings.beginner_min_issues} language:{language} "
-            f"stars:>={settings.min_stars} {common}"
+            f"good-first-issues:>={settings.beginner_min_issues} {languages} "
+            f"{_stars(settings.beginner_min_stars, settings)} {common}"
         )
-        queries.append((beginner, DiscoverySource.BEGINNER))
+        scopes = [f"topic:{topic} " for topic in settings.topics] or [""]
+        queries += [(scope + beginner, DiscoverySource.BEGINNER) for scope in scopes]
     return queries
+
+
+def _stars(minimum: int, settings: RepositorySettings) -> str:
+    if settings.max_stars is None:
+        return f"stars:>={minimum}"
+    return f"stars:{minimum}..{settings.max_stars}"
 
 
 def select(
