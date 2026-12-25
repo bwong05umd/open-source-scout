@@ -1,6 +1,6 @@
 # ADR 3: Public code, private operations
 
-**Status:** accepted, to be implemented in Phase 3
+**Status:** accepted, implemented in Phase 3
 
 **Decision.** This public repository holds code and CI. A private repository will hold the schedule,
 user profile, secrets and saved state (a SQLite snapshot on a dedicated branch).

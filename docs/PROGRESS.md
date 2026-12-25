@@ -15,8 +15,6 @@ GitHub, Ruff, and mypy in strict mode.
 | 40 | 1,150 | 70 | 0 | 6.0s |
 
 **Not verified**
-- The CI workflow has not run, because nothing has been pushed to GitHub.
-- The built-in Actions `GITHUB_TOKEN` has not been tried; runs so far used a personal token.
 - Real rate limiting has not occurred. That behavior is tested only with simulated responses.
 
 **Known gaps**
@@ -61,7 +59,7 @@ The warm run predates a GPU filter fix, which is why its rejected count differs.
 **Skills demonstrated:** ranking design, uncertainty handling, transactional storage and
 migrations, caching, crash recovery, offline evaluation with confidence intervals.
 
-## Phase 3: Automation and delivery (code built 2026-12-24, not deployed)
+## Phase 3: Automation and delivery (built 2026-12-24, deployed 2026-12-25)
 
 **Built:** Markdown and JSON reports, Discord delivery, state snapshots with backups, scheduled and
 feedback workflows, failure alerts, run metrics in each job summary, deployment guide.
@@ -77,12 +75,18 @@ GitHub data, a fresh checkout per run and a local stand-in for the private repos
 
 Saved state was 880 KB, counting one backup.
 
+**Deployed:** CI passes on Python 3.12 and 3.13. Two manually started runs on GitHub Actions
+succeeded with the built-in token:
+
+| Run | Issues | Enriched | Result |
+|---|---:|---:|---|
+| Dry run | 2,455 | 200 | 157 API units, no failures, 24s; nothing saved or sent, as intended |
+| First real run | 2,455 | 200 | State saved, report accepted by Discord |
+
 **Not verified**
-- The workflows have not run on GitHub. The linter accepts them except for `queue: max`, which
-  GitHub documents and the linter does not know yet.
-- No message has been sent to a real Discord webhook.
-- The built-in Actions token has not been tried.
-- The MVP criterion of seven days of scheduled runs can only start after deployment.
+- No run started by the schedule has been observed yet.
+- The feedback workflow has not run on GitHub.
+- The MVP criterion of seven days of scheduled runs has only just started.
 
 **Known gaps**
 - The suggested approach, difficulty, resume bullet and interview questions are templates or rough

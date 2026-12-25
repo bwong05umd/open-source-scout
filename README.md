@@ -5,8 +5,8 @@ Finds open-source issues that are worth an engineer's time. Most aggregators lis
 credibility and career relevance, and to show the evidence behind each score.
 
 **Status: Phase 3 of 5.** The full pipeline is built, including reports, Discord delivery and
-scheduled workflows. It is not deployed yet, and the scoring is not calibrated against labels. See
-[progress](docs/PROGRESS.md).
+scheduled workflows, and is deployed on GitHub Actions. The first report was delivered on
+2026-12-25. The scoring is not calibrated against labels yet. See [progress](docs/PROGRESS.md).
 
 ## Run it
 
