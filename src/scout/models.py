@@ -132,6 +132,8 @@ class IssueFacts(_Model):
     open_mentioning_prs: tuple[int, ...]
     # None in facts saved before these were collected.
     last_hold_at: datetime | None = None
+    last_doubt_at: datetime | None = None
+    last_confirmed_at: datetime | None = None
     comments_read: int | None = None
 
 
@@ -222,7 +224,8 @@ class ReportItem(_Model):
     difficulty_guess: str
     effort_guess: str
     maintainer_activity: str
-    availability: str = ""  # these two are empty in reports queued before they were added
+    availability: str = ""  # these are empty in reports queued before they were added
+    doubt: str = ""
     ai_rules: str = ""
     related_pull_requests: tuple[int, ...]
     contributing_url: str | None

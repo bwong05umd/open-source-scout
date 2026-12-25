@@ -75,3 +75,13 @@ def test_mentioning_pull_request_rejects_only_when_asked():
     assert rules(item) == set()
     strict = SETTINGS.model_copy(update={"reject_mentioning_prs": True})
     assert [r.rule for r in check(item, strict, ProfileSettings(), NOW)] == ["possible_pr"]
+
+
+def test_doubt_rejects_unless_the_problem_was_confirmed_since():
+    def found(confirmed):
+        doubt = NOW - timedelta(days=5)
+        facts = issue_facts(last_doubt_at=doubt, last_confirmed_at=confirmed)
+        return rules(candidate(issue_facts=facts))
+
+    assert found(None) == found(NOW - timedelta(days=9)) == {"doubtful"}
+    assert found(NOW - timedelta(days=5)) == found(NOW - timedelta(days=1)) == set()

@@ -87,10 +87,16 @@ def _item(assessment: Assessment) -> ReportItem:
     difficulty, effort = _difficulty(strengths, issue.labels)
 
     blockers = []
+    doubt = ""
     if facts and not facts.maintainer_commented:
         blockers.append("No visible maintainer reply yet, so ask whether a fix is wanted")
     if facts and facts.open_mentioning_prs:
         blockers.append("Other open pull requests mention this issue")
+    if facts and facts.last_doubt_at:
+        doubt = (
+            f"A comment on {facts.last_doubt_at:%Y-%m-%d} questions whether this is still a bug. "
+            "Reproduce it first"
+        )
     if repo.license == "NOASSERTION":
         blockers.append("GitHub could not identify the license, so read it first")
     hardware = next(d for d in assessment.score.dimensions if d.name == "hardware")
@@ -128,6 +134,7 @@ def _item(assessment: Assessment) -> ReportItem:
         maintainer_activity=activity,
         related_pull_requests=facts.open_mentioning_prs if facts else (),
         availability=_availability(facts),
+        doubt=doubt,
         ai_rules=ai_rules,
         contributing_url=repo_facts.contributing_url if repo_facts else None,
         mentioned_files=tuple(dict.fromkeys(FILE_PATH.findall(text)))[:5],
@@ -199,6 +206,7 @@ def render_markdown(report: Report) -> str:
             ("Open pull requests mentioning it", related or "none found"),
             ("Files named in the issue (not checked)", ", ".join(item.mentioned_files)),
             ("Is anyone on it", item.availability),
+            ("Is it still a bug", item.doubt),
             ("Project rules on AI", item.ai_rules),
             ("Watch out for", "; ".join(item.blockers)),
             ("Rough guess", f"{item.difficulty_guess}, {item.effort_guess}"),

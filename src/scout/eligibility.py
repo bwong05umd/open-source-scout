@@ -88,6 +88,12 @@ def check(
         expiry = timedelta(days=settings.claim_expires_days)
         if facts.last_claim_at and now - facts.last_claim_at <= expiry:
             reject("claimed", f"a comment on {facts.last_claim_at:%Y-%m-%d} appears to claim it")
+        # A later or equal confirmation keeps the issue. The report then mentions the doubt.
+        if facts.last_doubt_at and (
+            facts.last_confirmed_at is None or facts.last_confirmed_at < facts.last_doubt_at
+        ):
+            when = f"{facts.last_doubt_at:%Y-%m-%d}"
+            reject("doubtful", f"a comment on {when} suggests it is fixed or not a real bug")
         on_hold = timedelta(days=settings.hold_expires_days)
         if facts.last_hold_at and now - facts.last_hold_at <= on_hold:
             reject("on_hold", f"a comment on {facts.last_hold_at:%Y-%m-%d} says it is not open yet")

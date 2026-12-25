@@ -43,7 +43,8 @@ def discord_payload(report: Report) -> dict[str, Any]:
             f"**{item.score.adjusted:.0f}/100** ({item.score.confidence:.0%} confidence) · "
             f"{escape(item.key)}\n{', '.join(item.concepts)}\n"
             f"Rough guess: {item.difficulty_guess}, {item.effort_guess}\n"
-            f"{escape(item.availability)}\n\n"
+            f"{escape(item.availability)}\n"
+            f"{escape(item.doubt)}\n\n"
         )
         room = max(min(budget - len(details), 600), 1)
         problem = escape(item.problem)

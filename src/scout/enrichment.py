@@ -11,7 +11,7 @@ from typing import Any
 from pydantic import ValidationError
 
 from scout.ai_policy import classify
-from scout.claims import is_claim, is_hold, opened_prs
+from scout.claims import is_claim, is_confirmation, is_doubt, is_hold, opened_prs
 from scout.config import EnrichmentSettings
 from scout.github import GitHubClient, GitHubError
 from scout.models import Issue, IssueFacts, RepositoryFacts, StageFailure
@@ -196,6 +196,8 @@ def parse_issue(key: str, node: dict[str, Any], now: datetime) -> IssueFacts:
         and event["source"]["repository"]["nameWithOwner"].lower() == key.split("#")[0].lower()
     ]
     holds = [c["createdAt"] for c in comments if is_hold(c["body"])]
+    doubts = [c["createdAt"] for c in comments if is_doubt(c["body"])]
+    confirmations = [c["createdAt"] for c in comments if is_confirmation(c["body"])]
     announced = {number for c in comments for number in opened_prs(c["body"])}
     # GitHub only links a pull request that uses its closing keywords. Comments fill the gap.
     closing = {number for number, closes in open_prs if closes or number in announced}
@@ -210,6 +212,8 @@ def parse_issue(key: str, node: dict[str, Any], now: datetime) -> IssueFacts:
         maintainer_commented=any(c["authorAssociation"] in TEAM for c in comments),
         last_claim_at=max(claims, default=None),
         last_hold_at=max(holds, default=None),
+        last_doubt_at=max(doubts, default=None),
+        last_confirmed_at=max(confirmations, default=None),
         comments_read=len(node["comments"]["nodes"]),
         open_closing_prs=tuple(sorted(closing)),
         open_mentioning_prs=tuple(sorted({number for number, _ in open_prs} - closing)),

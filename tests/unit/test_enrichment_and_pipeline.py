@@ -7,7 +7,7 @@ import pytest
 
 from builders import BODY, repository_facts
 from conftest import NOW, issue_node, issue_page, repo_json
-from scout.claims import is_claim, is_hold, opened_prs
+from scout.claims import is_claim, is_confirmation, is_doubt, is_hold, opened_prs
 from scout.config import Config, EnrichmentSettings, RepositorySettings
 from scout.enrichment import parse_issue, parse_repository
 from scout.pipeline import run_ranking
@@ -239,6 +239,9 @@ async def test_facts_saved_before_ai_rules_existed_are_fetched_again(make_client
         "@ann I opened #77620, which fixes the HTTP 500",
         "Thanks for picking this up!",
         "I'm looking into this.",
+        "I'd like to extract the task error helpers. Is this scope available and useful?",
+        "Our team would like to contribute to this issue",
+        "Can I get assigned to this issue",
     ],
 )
 def test_real_claim_wording_is_caught(text):
@@ -278,3 +281,38 @@ def test_pull_request_announced_in_a_comment_counts_as_competing():
     elsewhere = event | {"source": source | {"repository": {"nameWithOwner": "fork/b"}}}
     facts = parse_issue("a/b#9", facts_node(events=[elsewhere]), NOW)
     assert facts.open_closing_prs == facts.open_mentioning_prs == ()
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "I tried this against current main and could not reproduce it.",
+        "I tried this today on main against real Bedrock and I could not get the hang.",
+        "Looks already fixed on `develop`.",
+        "Fixed on main in 40ea83a120. Could you retest?",
+        "I haven't found evidence that this occurs in production.",
+        "IMO it's working as intended.",
+    ],
+)
+def test_doubts_are_recognized(text):
+    assert is_doubt(text)
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "I've been able to reproduce the error and am looking into a fix.",
+        "The case you did not reproduce is the one we hit.",
+        "This should be fixed in the next release.",
+        "It is not fixed on master.",
+    ],
+)
+def test_other_wording_is_not_doubt(text):
+    assert not is_doubt(text)
+
+
+def test_comments_that_confirm_a_problem():
+    assert is_confirmation("I've been able to reproduce the error")
+    assert is_confirmation("tools/call still fails for me")
+    assert not is_confirmation("I was not able to reproduce it")
+    assert not is_confirmation("I could not reproduce it")

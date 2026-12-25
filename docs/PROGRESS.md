@@ -103,7 +103,7 @@ with AI help and understand.
 
 **Built:** an approachability dimension, new weights, a filter for projects that refuse AI-written
 code, a search for projects with open beginner issues, a separate beginner-label search, and wider
-detection of comments that claim an issue or say it is on hold.
+detection of comments that claim an issue, put it on hold or doubt that it is still a bug.
 
 **Measured** (local runs, live data, empty cache):
 
@@ -112,18 +112,18 @@ detection of comments that claim an issue or say it is on hold.
 | Repositories | 40 | 60 |
 | Issues | 2,456 | 4,572 |
 | Issues with a beginner label | 5 | 76 |
-| Of those, passing every filter | 4 | 5 |
+| Of those, passing every filter | 4 | 4 |
 | API units | 156 | 293 |
 | Duration | 21s | 34-41s |
 
-**Tested:** 178 unit tests on Python 3.12 and 3.13, one live test, Ruff, and mypy in strict mode.
+**Tested:** 193 unit tests on Python 3.12 and 3.13, one live test, Ruff, and mypy in strict mode.
 
 **Known gaps**
 - Beginner issues are scarce: most are old, claimed or in projects that refuse AI-written code. The
   "before" count of 4 used weaker claim checks, so the two counts are not directly comparable.
 - Skipping every issue that an open pull request mentions removed 35 otherwise eligible issues. Some
   of those mentions are probably harmless.
-- Claims are found by wording, so some will be missed.
+- Claims and doubts are found by wording, so some will be missed or misread.
 - AI rules are found by pattern matching. An early version misread one project's ban as permission.
 - A maintainer's beginner label is trusted, although some labeled issues look hard.
 - Whether the new ranking fits the user better is unmeasured until labels exist.

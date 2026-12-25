@@ -28,6 +28,16 @@ On comments from 200 live issues, the rules written on 2026-12-25 found recent c
 The earlier ones found 47, and none were lost. The new rules were written from the same comments,
 so expect more misses on new ones.
 
+### Is it still a bug?
+
+Scout also skips an issue when the latest word is doubt, such as "I can't reproduce this", "fixed
+in #123" or "working as intended". If a later comment confirms the problem, or one comment does
+both, the issue stays and the report warns you to reproduce it first.
+
+On 200 live issues not used to write the rule, its first version skipped 12, and about 8 of those
+looked right to the author. It was then corrected using those mistakes, so its current accuracy on
+new issues is unmeasured.
+
 ## Eight dimensions
 
 | Dimension | Weight | Main signals |
