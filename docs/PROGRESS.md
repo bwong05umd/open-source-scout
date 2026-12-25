@@ -49,7 +49,8 @@ The warm run predates a GPU filter fix, which is why its rejected count differs.
 - First-time contributors are not counted. GitHub's label changes once a pull request is merged.
 
 **Remaining before Phase 2 is done**
-1. The user labels the 96 sampled issues (`scout label`).
+1. The user labels the 89 sampled issues (`scout label`). Seven of the original 96 were removed
+   because their scores had appeared in debug output.
 2. Run `scout evaluate`, report the baseline whatever it shows, and calibrate the threshold.
 
 **Known gaps**
@@ -59,3 +60,34 @@ The warm run predates a GPU filter fix, which is why its rejected count differs.
 
 **Skills demonstrated:** ranking design, uncertainty handling, transactional storage and
 migrations, caching, crash recovery, offline evaluation with confidence intervals.
+
+## Phase 3: Automation and delivery (code built 2026-12-24, not deployed)
+
+**Built:** Markdown and JSON reports, Discord delivery, state snapshots with backups, scheduled and
+feedback workflows, failure alerts, run metrics in each job summary, deployment guide.
+
+**Tested:** 133 unit tests on Python 3.12 and 3.13 (94% line coverage), including the state script
+against real local git remotes with competing writers. One rehearsal of the whole job used live
+GitHub data, a fresh checkout per run and a local stand-in for the private repository:
+
+| Run | Result | Cache hits | API units | Duration |
+|---|---|---:|---:|---:|
+| 1 | Queued a 5-item report | 0 | 157 | 20s |
+| 2, new runner | Restored state, no duplicate report | 235 | 122 | 56s |
+
+Saved state was 880 KB, counting one backup.
+
+**Not verified**
+- The workflows have not run on GitHub. The linter accepts them except for `queue: max`, which
+  GitHub documents and the linter does not know yet.
+- No message has been sent to a real Discord webhook.
+- The built-in Actions token has not been tried.
+- The MVP criterion of seven days of scheduled runs can only start after deployment.
+
+**Known gaps**
+- The suggested approach, difficulty, resume bullet and interview questions are templates or rough
+  guesses, and the report says so.
+- The threshold of 75 is still a guess until the labels exist.
+
+**Skills demonstrated:** idempotent job design, at-least-once delivery, optimistic concurrency
+control, backup and recovery, CI/CD workflow security, untrusted-input handling.

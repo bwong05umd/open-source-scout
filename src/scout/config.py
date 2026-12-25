@@ -3,8 +3,16 @@
 import tomllib
 from pathlib import Path
 from typing import Annotated, Self
+from zoneinfo import ZoneInfo
 
-from pydantic import BaseModel, ConfigDict, Field, StringConstraints, model_validator
+from pydantic import (
+    BaseModel,
+    ConfigDict,
+    Field,
+    StringConstraints,
+    field_validator,
+    model_validator,
+)
 
 # These strings are interpolated into GitHub search queries, so their shape is restricted.
 RepoName = Annotated[str, StringConstraints(pattern=r"^[A-Za-z0-9-]+/[A-Za-z0-9._-]+$")]
@@ -100,6 +108,20 @@ class RankingSettings(_Section):
     max_per_repository: int = Field(default=2, ge=1)
 
 
+class ReportSettings(_Section):
+    # Decides which calendar day a report belongs to.
+    timezone: str = "UTC"
+
+    @field_validator("timezone")
+    @classmethod
+    def _known_timezone(cls, value: str) -> str:
+        try:
+            ZoneInfo(value)
+        except (ValueError, KeyError, OSError) as exc:
+            raise ValueError(f"unknown timezone {value!r}") from exc
+        return value
+
+
 class Config(_Section):
     repositories: RepositorySettings = RepositorySettings()
     issues: IssueSettings = IssueSettings()
@@ -108,6 +130,7 @@ class Config(_Section):
     enrichment: EnrichmentSettings = EnrichmentSettings()
     eligibility: EligibilitySettings = EligibilitySettings()
     ranking: RankingSettings = RankingSettings()
+    report: ReportSettings = ReportSettings()
 
 
 def load_config(path: Path) -> Config:

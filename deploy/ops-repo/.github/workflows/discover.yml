@@ -1,0 +1,86 @@
+name: Discover
+
+on:
+  schedule:
+    # Off the hour, when GitHub is less likely to delay or drop runs. The first run of the day
+    # reports. The second refreshes data and covers for a missed first run.
+    - cron: "17 8 * * *"
+      timezone: America/New_York
+    - cron: "43 18 * * *"
+      timezone: America/New_York
+  workflow_dispatch:
+    inputs:
+      dry_run:
+        description: Rank without sending or remembering anything
+        type: boolean
+        default: false
+
+permissions:
+  contents: write # only to update this repository's state branch
+
+concurrency:
+  group: scout-state
+  queue: max
+
+defaults:
+  run:
+    shell: bash # unlike the default, this fails when any command in a pipe fails
+
+env:
+  STATE_DB: ${{ github.workspace }}/work/scout.db
+  PROFILE: ${{ github.workspace }}/profile.toml
+
+jobs:
+  discover:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: bwong05umd/open-source-scout
+          path: app
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+      - run: uv sync --project app --locked --no-dev
+
+      - name: Restore state
+        id: restore
+        run: |
+          app/scripts/state.sh pull work/state
+          uv run --project app --no-dev scout snapshot unpack work/state --config "$PROFILE" --state "$STATE_DB"
+
+      - name: Find and rank issues
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+          DRY_RUN: ${{ inputs.dry_run && '--dry-run' || '' }}
+        run: |
+          uv run --project app --no-dev scout run --config "$PROFILE" --state "$STATE_DB" \
+            --output work/reports $DRY_RUN | tee -a "$GITHUB_STEP_SUMMARY"
+
+      # Saved before sending, so a report is never sent without being remembered. Also saved
+      # after a failed run, so the next one can reuse what finished.
+      - name: Save state
+        if: ${{ !cancelled() && steps.restore.outcome == 'success' && !inputs.dry_run }}
+        run: |
+          uv run --project app --no-dev scout snapshot pack work/state --config "$PROFILE" --state "$STATE_DB"
+          app/scripts/state.sh push work/state
+
+      - name: Send report
+        if: ${{ !inputs.dry_run }}
+        env:
+          DISCORD_WEBHOOK_URL: ${{ secrets.DISCORD_WEBHOOK_URL }}
+        run: |
+          uv run --project app --no-dev scout deliver --config "$PROFILE" --state "$STATE_DB"
+          uv run --project app --no-dev scout snapshot pack work/state --config "$PROFILE" --state "$STATE_DB"
+          app/scripts/state.sh push work/state
+
+      - name: Report failure
+        if: ${{ failure() || cancelled() }}
+        env:
+          DISCORD_WEBHOOK_URL: ${{ secrets.DISCORD_WEBHOOK_URL }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          curl --silent --show-error --fail --max-time 20 --retry 2 \
+            --json "{\"content\": \"Scout run failed: <$RUN_URL>\"}" --output /dev/null \
+            "$DISCORD_WEBHOOK_URL"

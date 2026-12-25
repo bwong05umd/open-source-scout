@@ -8,10 +8,9 @@ flowchart LR
   DB[(SQLite)] --- E1
   DB --- E2
   DB --- S
-  S -.-> D[Report + Discord]
+  S --> Q[Queued report] --> D[Discord]
+  DB <--> G[(state branch)]
 ```
-
-Only the dotted stage is still planned.
 
 | Module | Responsibility |
 |---|---|
@@ -23,6 +22,8 @@ Only the dotted stage is still planned.
 | `eligibility.py` | Hard filters with reasons |
 | `ranking.py` | Pure scoring functions and recommendation selection |
 | `storage.py` | SQLite state and migrations |
+| `reporting.py`, `delivery.py` | Daily report, and sending it to Discord |
+| `snapshot.py`, `scripts/state.sh` | Carrying state between runners |
 | `labeling.py`, `evaluation.py` | Blind labeling and ranking metrics |
 | `pipeline.py` | Runs stages, isolates failures, collects metrics |
 | `models.py` | Contracts between stages |

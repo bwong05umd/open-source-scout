@@ -2,19 +2,23 @@
 
 import argparse
 import asyncio
+import gzip
 import hashlib
 import os
 import sqlite3
 import sys
 import tomllib
+import zlib
 from collections import Counter
 from collections.abc import Sequence
 from datetime import UTC, datetime
 from pathlib import Path
 
+import httpx
 from pydantic import ValidationError
 
 from scout.config import Config, load_config
+from scout.delivery import DeliveryError, send_report
 from scout.evaluation import (
     Dataset,
     Label,
@@ -26,10 +30,12 @@ from scout.evaluation import (
 )
 from scout.github import GitHubClient, build_http_client
 from scout.labeling import label_dataset
-from scout.models import Assessment, DiscoveryResult, StageFailure
+from scout.models import Assessment, DiscoveryResult, Report, StageFailure
 from scout.observability import RunMetrics, configure_logging
 from scout.pipeline import run_discovery, run_ranking
 from scout.ranking import assess, select, signature
+from scout.reporting import build_report, render_markdown, summary
+from scout.snapshot import pack, unpack
 from scout.storage import Status, Store
 from scout.text import printable
 
@@ -55,7 +61,7 @@ def main(argv: list[str] | None = None) -> int:
     except UsageError as exc:
         print(exc, file=sys.stderr)
         return EXIT_USAGE
-    except sqlite3.Error as exc:
+    except (sqlite3.Error, gzip.BadGzipFile, EOFError, zlib.error) as exc:
         print(f"State database {args.state}: {exc}", file=sys.stderr)
         return EXIT_FAILED
     return exit_code
@@ -71,23 +77,87 @@ def _discover_command(args: argparse.Namespace, config: Config) -> int:
     return EXIT_OK if result.repositories else EXIT_FAILED
 
 
-def _rank_command(args: argparse.Namespace, config: Config) -> int:
+def _require_labels_first(args: argparse.Namespace) -> None:
     remaining = _unlabeled(args)
     if remaining and not args.unblind:
         raise UsageError(
             f"{remaining} sampled issues are not labeled yet. Seeing scores first would bias your "
             "labels.\nRun `scout label` to finish, or pass --unblind to see scores anyway."
         )
+
+
+def _rank_command(args: argparse.Namespace, config: Config) -> int:
+    _require_labels_first(args)
     token = _prepare(args)
     now = datetime.now(UTC)
     with Store(args.state) as store:
         ranked, failures = asyncio.run(_rank(config, token, store, now))
         chosen = select(ranked, config.ranking, store.blocked())
-        if args.record:
-            for item in chosen:
-                store.set_status(item.key, Status.RECOMMENDED, now, signature(item.candidate))
     print(render_ranking(ranked, chosen, failures, config))
     return EXIT_OK if ranked else EXIT_FAILED
+
+
+def _run_command(args: argparse.Namespace, config: Config) -> int:
+    """The scheduled job: rank, then queue at most one report per day. Sends nothing."""
+    _require_labels_first(args)
+    token = _prepare(args)
+    now = datetime.now(UTC)
+    with Store(args.state) as store:
+        ranked, failures = asyncio.run(_rank(config, token, store, now))
+        if not ranked:
+            print("No issues were found, so no report was created.", file=sys.stderr)
+            return EXIT_FAILED
+        chosen = select(ranked, config.ranking, store.blocked())
+        report = build_report(ranked, chosen, len(failures), config, now)
+        if args.dry_run:
+            outcome = "Dry run: nothing was queued."
+        elif store.add_report(
+            report, {item.key: signature(item.candidate) for item in chosen}, now
+        ):
+            outcome = f"Queued the report for {report.day}."
+        else:
+            outcome = "No new report: today's exists already, or an earlier one is still unsent."
+        metrics = store.last_run_metrics()
+    if args.output:
+        _write(args.output / f"{report.day}.md", render_markdown(report))
+        _write(args.output / f"{report.day}.json", report.model_dump_json(indent=2))
+    lines = [f"## {outcome}", "", summary(report), "", "| Metric | Value |", "|---|---:|"]
+    lines += [f"| {name.replace('_', ' ')} | {value:g} |" for name, value in metrics.items()]
+    print("\n".join(lines))
+    return EXIT_OK
+
+
+def _deliver_command(args: argparse.Namespace, config: Config) -> int:
+    webhook = os.environ.get("DISCORD_WEBHOOK_URL", "").strip()
+    if not webhook:
+        raise UsageError("DISCORD_WEBHOOK_URL is not set.")
+    configure_logging(verbose=args.verbose, secrets=[webhook])
+    with Store(args.state) as store:
+        report = store.unsent_report()
+        if report is None:
+            print("Nothing to deliver.")
+            return EXIT_OK
+        try:
+            asyncio.run(_deliver(webhook, report))
+        except DeliveryError as exc:
+            print(exc, file=sys.stderr)
+            return EXIT_FAILED
+        store.mark_sent(report.day, datetime.now(UTC))
+    print(f"Delivered the report for {report.day}.")
+    return EXIT_OK
+
+
+async def _deliver(webhook: str, report: Report) -> None:
+    async with httpx.AsyncClient(timeout=30) as http:
+        await send_report(http, webhook, report)
+
+
+def _snapshot_command(args: argparse.Namespace, config: Config) -> int:
+    if args.action == "pack":
+        pack(args.state, args.folder, datetime.now(UTC))
+    elif not unpack(args.folder, args.state):
+        print("No snapshot found, starting with empty state.")
+    return EXIT_OK
 
 
 def _sample_command(args: argparse.Namespace, config: Config) -> int:
@@ -295,9 +365,21 @@ def _parse_args(argv: list[str] | None) -> argparse.Namespace:
     discover.set_defaults(run=_discover_command)
 
     rank = add("rank", "score issues and show recommendations")
-    rank.add_argument("--record", action="store_true", help="remember these as recommended")
     rank.add_argument("--unblind", action="store_true", help="allow this before labeling is done")
     rank.set_defaults(run=_rank_command)
+
+    runner = add("run", "scheduled job: rank and queue today's report")
+    runner.add_argument("--output", type=Path, help="folder for Markdown and JSON copies")
+    runner.add_argument("--dry-run", action="store_true", help="queue and remember nothing")
+    runner.add_argument("--unblind", action="store_true", help="allow this before labeling is done")
+    runner.set_defaults(run=_run_command)
+
+    add("deliver", "send the queued report to Discord").set_defaults(run=_deliver_command)
+
+    snapshot = add("snapshot", "save or restore state between scheduled runs")
+    snapshot.add_argument("action", choices=["pack", "unpack"])
+    snapshot.add_argument("folder", type=Path)
+    snapshot.set_defaults(run=_snapshot_command)
 
     sampler = add("sample", "save a varied set of issues to label")
     sampler.add_argument("--count", type=int, default=100)

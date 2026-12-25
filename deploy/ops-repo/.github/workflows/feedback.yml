@@ -1,0 +1,52 @@
+name: Feedback
+
+on:
+  workflow_dispatch:
+    inputs:
+      issue:
+        description: Issue, as owner/repo#123
+        required: true
+      status:
+        description: What happened with it
+        type: choice
+        options: [dismissed, saved, active, completed, merged]
+
+permissions:
+  contents: write # only to update this repository's state branch
+
+concurrency:
+  group: scout-state
+  queue: max
+
+defaults:
+  run:
+    shell: bash # unlike the default, this fails when any command in a pipe fails
+
+env:
+  STATE_DB: ${{ github.workspace }}/work/scout.db
+  PROFILE: ${{ github.workspace }}/profile.toml
+
+jobs:
+  mark:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: bwong05umd/open-source-scout
+          path: app
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+      - run: uv sync --project app --locked --no-dev
+      - name: Record the decision
+        env:
+          # Passed as variables so their text is never treated as shell code.
+          ISSUE: ${{ inputs.issue }}
+          STATUS: ${{ inputs.status }}
+        run: |
+          app/scripts/state.sh pull work/state
+          uv run --project app --no-dev scout snapshot unpack work/state --config "$PROFILE" --state "$STATE_DB"
+          uv run --project app --no-dev scout mark --config "$PROFILE" --state "$STATE_DB" -- "$ISSUE" "$STATUS"
+          uv run --project app --no-dev scout snapshot pack work/state --config "$PROFILE" --state "$STATE_DB"
+          app/scripts/state.sh push work/state

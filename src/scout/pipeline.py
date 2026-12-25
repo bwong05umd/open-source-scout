@@ -89,7 +89,7 @@ async def run_ranking(
     store.save_scores(ranked, now)
     metrics.issues_rejected = sum(not item.eligible for item in ranked)
     metrics.duration_seconds = round(time.monotonic() - started, 2)
-    store.finish_run(run_id, datetime.now(UTC))
+    store.finish_run(run_id, datetime.now(UTC), metrics.as_dict())
     for failure in failures:
         if failure not in found.failures:
             logger.warning("stage_failure", extra=failure.model_dump())

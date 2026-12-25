@@ -4,8 +4,8 @@ Finds open-source issues that are worth an engineer's time. Most aggregators lis
 `good first issue` labels. Scout aims to rank open work by technical depth, project
 credibility and career relevance, and to show the evidence behind each score.
 
-**Status: Phase 2 of 5.** Discovery, filtering, scoring and saved state work. The scoring is not
-calibrated against labels yet, and nothing is scheduled or delivered. See
+**Status: Phase 3 of 5.** The full pipeline is built, including reports, Discord delivery and
+scheduled workflows. It is not deployed yet, and the scoring is not calibrated against labels. See
 [progress](docs/PROGRESS.md).
 
 ## Run it
@@ -27,7 +27,10 @@ GITHUB_TOKEN="$(gh auth token)" uv run scout rank
 | Command | Purpose |
 |---|---|
 | `scout discover` | List repositories and open issues, unranked |
-| `scout rank` | Filter, score and recommend. `--record` avoids repeats next time |
+| `scout rank` | Filter, score and recommend |
+| `scout run` | Scheduled job: rank and queue today's report. `--dry-run` remembers nothing |
+| `scout deliver` | Send the queued report to Discord |
+| `scout snapshot pack\|unpack` | Save or restore state between runs |
 | `scout mark owner/repo#1 dismissed` | Record a decision: saved, dismissed, active, completed, merged |
 | `scout sample`, then `scout label` | Build a labeled set without seeing scores |
 | `scout evaluate` | Measure the ranking against your labels |
@@ -54,12 +57,15 @@ uv run ruff check . && uv run ruff format --check . && uv run mypy
   issues or open pull requests.
 - Issue text is treated as untrusted data. It is never executed, and control characters are
   stripped before printing.
-- Tokens come from the environment and are redacted from logs.
+- Report text is escaped, so an issue cannot add links or ping anyone in Discord.
+- Tokens and the webhook come from the environment and are redacted from logs.
 
 ## Documentation
 
 - [Architecture](docs/architecture.md)
+- [Deployment](docs/deployment.md)
 - [Scoring and evaluation](docs/scoring.md)
 - [ADR 1: GraphQL and REST](docs/adr/0001-graphql-and-rest.md)
 - [ADR 2: Failure and rate-limit policy](docs/adr/0002-failure-policy.md)
 - [ADR 3: Public code, private operations](docs/adr/0003-private-ops-repo.md)
+- [ADR 4: State and delivery](docs/adr/0004-state-and-delivery.md)

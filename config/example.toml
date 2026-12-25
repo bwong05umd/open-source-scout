@@ -110,6 +110,10 @@ prior = 40
 max_recommendations = 5
 max_per_repository = 2
 
+[report]
+# Decides which calendar day a report belongs to.
+timezone = "UTC"
+
 [ranking.weights]
 relevance = 25
 depth = 20

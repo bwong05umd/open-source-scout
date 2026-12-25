@@ -4,15 +4,16 @@ Every public write is one transaction, so an interrupted run keeps whatever it f
 next run reuses it.
 """
 
+import json
 import sqlite3
-from collections.abc import Iterable
-from datetime import datetime
+from collections.abc import Iterable, Mapping
+from datetime import datetime, timedelta
 from enum import StrEnum
 from pathlib import Path
 from types import TracebackType
 from typing import Self
 
-from scout.models import Assessment, Issue, IssueFacts, Repository, RepositoryFacts
+from scout.models import Assessment, Issue, IssueFacts, Report, Repository, RepositoryFacts
 
 # Append only: entry N upgrades a database from version N to N + 1.
 MIGRATIONS = (
@@ -42,7 +43,15 @@ MIGRATIONS = (
         changed_at TEXT NOT NULL
     );
     """,
+    """
+    ALTER TABLE runs ADD COLUMN metrics TEXT;
+    CREATE TABLE reports (
+        day TEXT PRIMARY KEY, data TEXT NOT NULL, created_at TEXT NOT NULL, sent_at TEXT
+    );
+    """,
 )
+# Cached facts and scores for issues that stopped appearing are dropped after this long.
+RETENTION = timedelta(days=30)
 
 
 class Status(StrEnum):
@@ -64,7 +73,11 @@ class Store:
             path.parent.mkdir(parents=True, exist_ok=True)
         self._db = sqlite3.connect(path)
         self._db.row_factory = sqlite3.Row
-        self._migrate()
+        try:
+            self._migrate()
+        except BaseException:
+            self._db.close()
+            raise
 
     def __enter__(self) -> Self:
         return self
@@ -96,15 +109,28 @@ class Store:
         assert cursor.lastrowid is not None  # noqa: S101 - always set after an INSERT
         return cursor.lastrowid
 
-    def finish_run(self, run_id: int, now: datetime) -> None:
+    def finish_run(self, run_id: int, now: datetime, metrics: Mapping[str, float]) -> None:
         with self._db:
             self._db.execute(
-                "UPDATE runs SET status = 'finished', finished_at = ? WHERE id = ?",
-                (now.isoformat(), run_id),
+                "UPDATE runs SET status = 'finished', finished_at = ?, metrics = ? WHERE id = ?",
+                (now.isoformat(), json.dumps(metrics), run_id),
+            )
+            cutoff = (now - RETENTION).isoformat()
+            self._db.execute("DELETE FROM scores WHERE scored_at < ?", (cutoff,))
+            self._db.execute(
+                "DELETE FROM issue_facts WHERE key IN "
+                "(SELECT key FROM issues WHERE last_seen_at < ?)",
+                (cutoff,),
             )
 
     def run_statuses(self) -> list[str]:
         return [row["status"] for row in self._db.execute("SELECT status FROM runs ORDER BY id")]
+
+    def last_run_metrics(self) -> dict[str, float]:
+        row = self._db.execute(
+            "SELECT metrics FROM runs WHERE metrics IS NOT NULL ORDER BY id DESC"
+        ).fetchone()
+        return dict(json.loads(row["metrics"])) if row else {}
 
     def save_discovery(
         self, repositories: Iterable[Repository], issues: Iterable[Issue], now: datetime
@@ -173,6 +199,46 @@ class Store:
                 "INSERT OR REPLACE INTO statuses VALUES (?, ?, ?, ?)",
                 (key, status, signature, now.isoformat()),
             )
+
+    def add_report(self, report: Report, signatures: Mapping[str, str], now: datetime) -> bool:
+        """Queue a report and mark its issues as recommended, together or not at all.
+
+        Does nothing if this day already has a report or an older one is still unsent, so a
+        broken webhook delays one report instead of piling up many.
+        """
+        with self._db:
+            if self._db.execute(
+                "SELECT 1 FROM reports WHERE day = ? OR sent_at IS NULL", (report.day,)
+            ).fetchone():
+                return False
+            self._db.execute(
+                "INSERT INTO reports (day, data, created_at) VALUES (?, ?, ?)",
+                (report.day, report.model_dump_json(), now.isoformat()),
+            )
+            self._db.executemany(
+                "INSERT OR REPLACE INTO statuses VALUES (?, ?, ?, ?)",
+                [
+                    (key, Status.RECOMMENDED, signature, now.isoformat())
+                    for key, signature in signatures.items()
+                ],
+            )
+        return True
+
+    def unsent_report(self) -> Report | None:
+        row = self._db.execute("SELECT data FROM reports WHERE sent_at IS NULL").fetchone()
+        return Report.model_validate_json(row["data"]) if row else None
+
+    def mark_sent(self, day: str, now: datetime) -> None:
+        with self._db:
+            self._db.execute("UPDATE reports SET sent_at = ? WHERE day = ?", (now.isoformat(), day))
+
+    def backup_to(self, path: Path) -> None:
+        """Copy a consistent snapshot to a new file."""
+        target = sqlite3.connect(path)
+        try:
+            self._db.backup(target)
+        finally:
+            target.close()
 
     def is_known(self, key: str) -> bool:
         return self._db.execute("SELECT 1 FROM issues WHERE key = ?", (key,)).fetchone() is not None

@@ -192,3 +192,37 @@ class DiscoveryResult(_Model):
     issues: tuple[Issue, ...]
     failures: tuple[StageFailure, ...]
     metrics: dict[str, float]
+
+
+class ReportItem(_Model):
+    """One recommendation. Fields named ``*_guess`` or ``generic_*`` are not verified facts."""
+
+    key: str
+    title: str
+    url: str
+    repository_url: str
+    organization: str
+    problem: str
+    score: Score
+    technologies: tuple[str, ...]
+    concepts: tuple[str, ...]
+    difficulty_guess: str
+    effort_guess: str
+    maintainer_activity: str
+    related_pull_requests: tuple[int, ...]
+    contributing_url: str | None
+    mentioned_files: tuple[str, ...]
+    blockers: tuple[str, ...]
+    generic_approach: tuple[str, ...]
+    roles: tuple[str, ...]
+    resume_bullet_template: str
+    interview_questions: tuple[str, ...]
+
+
+class Report(_Model):
+    day: str  # YYYY-MM-DD in the configured timezone
+    threshold: float
+    issues_scanned: int
+    issues_eligible: int
+    lookup_failures: int
+    items: tuple[ReportItem, ...]
