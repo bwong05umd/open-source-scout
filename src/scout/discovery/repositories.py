@@ -1,0 +1,103 @@
+"""Repository discovery: the watchlist plus established and emerging topic searches."""
+
+import asyncio
+import logging
+from datetime import datetime, timedelta
+from itertools import chain, zip_longest
+
+from pydantic import ValidationError
+
+from scout.config import RepositorySettings
+from scout.github import GitHubClient, GitHubError
+from scout.models import DiscoverySource, Repository, StageFailure
+from scout.observability import RunMetrics
+
+logger = logging.getLogger(__name__)
+
+STAGE = "repository_discovery"
+
+
+async def discover_repositories(
+    client: GitHubClient, settings: RepositorySettings, metrics: RunMetrics, now: datetime
+) -> tuple[list[Repository], list[StageFailure]]:
+    failures: list[StageFailure] = []
+
+    async def watched(name: str) -> list[Repository]:
+        try:
+            data = await client.get(f"/repos/{name}", resource="core")
+            return [Repository.from_rest(data, DiscoverySource.WATCHLIST)]
+        except (GitHubError, ValidationError, KeyError, TypeError) as exc:
+            failures.append(StageFailure(stage=STAGE, target=name, error=_describe(exc)))
+            return []
+
+    async def searched(query: str, source: DiscoverySource) -> list[Repository]:
+        found: list[Repository] = []
+        limit = settings.results_per_topic
+        params: dict[str, str | int] = {
+            "q": query,
+            "sort": "stars",
+            "order": "desc",
+            "per_page": min(limit, 100),
+        }
+        try:
+            async for item in client.paginate(
+                "/search/repositories", params=params, resource="search", max_items=limit
+            ):
+                try:
+                    found.append(Repository.from_rest(item, source))
+                except (ValidationError, KeyError, TypeError):
+                    metrics.malformed_records += 1
+        except GitHubError as exc:
+            failures.append(StageFailure(stage=STAGE, target=query, error=_describe(exc)))
+        return found
+
+    watchlist, searches = await asyncio.gather(
+        asyncio.gather(*(watched(name) for name in settings.watchlist)),
+        asyncio.gather(*(searched(q, source) for q, source in build_queries(settings, now))),
+    )
+    selected = select(list(chain.from_iterable(watchlist)), searches, settings)
+    metrics.repositories_discovered = len(selected)
+    return selected, failures
+
+
+def build_queries(settings: RepositorySettings, now: datetime) -> list[tuple[str, DiscoverySource]]:
+    pushed = (now - timedelta(days=settings.pushed_within_days)).date()
+    created = (now - timedelta(days=settings.emerging_created_within_days)).date()
+    common = f"archived:false fork:false pushed:>={pushed}"
+    queries = []
+    for topic in settings.topics:
+        established = f"topic:{topic} stars:>={settings.min_stars} {common}"
+        emerging = (
+            f"topic:{topic} stars:>={settings.emerging_min_stars} created:>={created} {common}"
+        )
+        queries.append((established, DiscoverySource.ESTABLISHED))
+        queries.append((emerging, DiscoverySource.EMERGING))
+    return queries
+
+
+def select(
+    watchlist: list[Repository], searches: list[list[Repository]], settings: RepositorySettings
+) -> list[Repository]:
+    """Deduplicate and cap. The watchlist goes first, then one result per search in turn.
+
+    Taking turns stops one popular topic from filling every slot.
+    """
+    excluded = {name.lower() for name in settings.exclude}
+    seen: set[str] = set()
+    selected: list[Repository] = []
+    in_turn = chain.from_iterable(zip_longest(*searches))
+    for repo in chain(watchlist, in_turn):
+        if repo is None or repo.name.lower() in seen | excluded:
+            continue
+        seen.add(repo.name.lower())
+        if repo.archived:
+            logger.info("repository_archived", extra={"repository": repo.name})
+            continue
+        selected.append(repo)
+        if len(selected) >= settings.max_repositories:
+            break
+    return selected
+
+
+def _describe(exc: Exception) -> str:
+    return str(exc) if isinstance(exc, GitHubError) else f"unexpected data: {type(exc).__name__}"

@@ -1,0 +1,51 @@
+# Every setting is validated at startup; unknown keys are rejected.
+
+[repositories]
+# Always scanned, whatever their stars or topics.
+watchlist = [
+  "vllm-project/vllm",
+  "ray-project/ray",
+  "open-telemetry/opentelemetry-collector",
+  "temporalio/temporal",
+  "duckdb/duckdb",
+  "BerriAI/litellm",
+  "qdrant/qdrant",
+  "fastapi/fastapi",
+  "opentofu/opentofu",
+  "astral-sh/uv",
+]
+exclude = []
+topics = [
+  "llm-inference",
+  "ai-agents",
+  "distributed-systems",
+  "backend",
+  "cloud-native",
+  "database",
+  "data-pipeline",
+  "developer-tools",
+  "observability",
+  "security",
+]
+min_stars = 1000
+pushed_within_days = 30
+# Newer projects qualify with fewer stars.
+emerging_min_stars = 200
+emerging_created_within_days = 365
+results_per_topic = 15
+max_repositories = 40
+
+[issues]
+updated_within_days = 90
+max_per_repository = 50
+exclude_labels = ["documentation", "duplicate", "invalid", "wontfix", "question"]
+exclude_linked_prs = true
+
+[github]
+max_concurrency = 8
+timeout_seconds = 20
+max_attempts = 4
+# Longest single pause for a rate limit before that request is abandoned.
+max_wait_seconds = 120
+# Hard cap on REST requests plus GraphQL points in one run.
+api_budget = 800
